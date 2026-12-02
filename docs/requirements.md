@@ -1,0 +1,128 @@
+# Software Requirements Specification
+
+**Product:** Vacation Countdown  
+**Baseline:** 0.1 — consolidated discussion, 2026-12-01  
+**Scope:** agreed behavior, with proposals explicitly marked. This replaces the earlier conversational requirement lists; identifiers here are authoritative for the starter repository. “Shall” denotes a baseline requirement; conditional support and unresolved details are identified separately.
+
+## 1. Purpose and scope
+
+A simple appliance for configuring one upcoming vacation and watching the mechanical countdown. The CrowPanel ESP32-S3 is the sole controller. Home Assistant is optional; the device stores its own configuration and works without a broker. Normal countdown operation requires Wi-Fi and valid time. The web UI is local, mobile-friendly and unauthenticated.
+
+## 2. Vacation configuration and lifecycle
+
+| ID | Requirement |
+|---|---|
+| VAC-01 | Store at most one vacation configuration; no vacation queue or historical archive. Allow it to be replaced or explicitly cleared. |
+| VAC-02 | A configured vacation requires a destination, departure date, departure time and positive whole-number duration in days. Duration has no default. |
+| VAC-03 | Support optional subtitle, destination artwork, transportation information and status override. |
+| VAC-04 | Support three transportation information modes: Flight (optional origin/destination airport codes and flight number), Custom (heading and freeform text across the combined route/flight region), and None (omit the region and redistribute space). |
+| VAC-05 | Persist vacation data and artwork locally across restarts. Validate and apply vacation changes together; web and MQTT share the same validation. |
+| VAC-06 | Determine the vacation state from current valid local time, the departure instant and duration. |
+| VAC-07 | Before departure, display remaining days and the Classic Departures template. At departure, transition directly to active-vacation characters, not a sustained 000. |
+| VAC-08 | During the active vacation, display the selected three special characters statically; no daily shuffle or automatic daily animation. Keep the Classic Departures template, destination/artwork and travel information, with vacation status. |
+| VAC-09 | At departure local date + duration calendar days, at the same local time, transition to the unplanned presentation. The completed configuration may be retained for convenience but shall not act as an upcoming trip. |
+| VAC-10 | In the unplanned state, show three blank flaps and an invitation to plan a trip, retaining the Classic Departures visual language. |
+| VAC-11 | Allow the user to choose each of three active-vacation special-character positions independently; software shall not require knowing the pictogram meaning. |
+
+State examples: unplanned → scheduled → active → completed/unplanned. Clearing or replacing the single configuration is allowed at any time. A completed trip is not a history feature.
+
+## 3. Countdown and time
+
+| ID | Requirement |
+|---|---|
+| CNT-01 | Automatically display days until departure as three digits with leading zeros (e.g. 007). |
+| CNT-02 | Countdown transitions occur daily at the configured local departure time, not at midnight or a separate configurable update time. |
+| CNT-03 | Respect the configured time zone and local daylight-saving transitions. |
+| CNT-04 | Recalculate immediately on a valid vacation change or restoration of valid time. Do not replay missed days. |
+| CNT-05 | Do not trigger a new automatic mechanical animation if the target three-character tuple is unchanged, except startup homing. |
+| CNT-06 | Normal operation requires connected Wi-Fi and valid time; otherwise enter Wi-Fi/time setup or recovery and do not compute an unreliable countdown. |
+| CNT-07 | Automatically synchronize time over the network and periodically maintain clock validity. MQTT/HA availability shall not be required. |
+
+Example: depart June 18 at 16:30 local; at June 15 16:30 display 003, June 16 16:30 display 002, June 17 16:30 display 001; at June 18 16:30 show the configured active symbols. Seven-day trip ends June 25 at 16:30 local.
+
+## 4. Mechanical display and homing
+
+| ID | Requirement |
+|---|---|
+| MOT-01 | Independently drive three 16-position split-flap mechanisms, each with a stepper driver and digital Hall sensor. |
+| MOT-02 | Support digits 0–9, a blank, and five opaque special-character positions per drum. Physical pictograms and actual sequence are not prescribed. |
+| MOT-03 | Use the Hall activation edge as the repeatable physical reference. If already active, leave the active region and seek the next activation edge. No magnetic threshold or signal characterization. |
+| MOT-04 | Automatically home all three mechanisms on startup and whenever the automatic target changes (including lifecycle changes); then advance to the desired characters. Even unchanged individual characters participate. |
+| MOT-05 | During normal automatic display changes provide an intentional audible mechanical cycle; the proposed minimum is a full forward revolution per drum. Exact travel policy is to be verified during mechanical commissioning. |
+| MOT-06 | Use forward-only motion; support signed alignment offsets without reversing the mechanism. |
+| MOT-07 | Support simultaneous, staggered and sequential animations; staggered is the default, with configurable delay. Persist animation settings. |
+| MOT-08 | Allow a manual collective mechanical refresh/homing that restores the current automatic target. |
+| MOT-09 | Bound reference search travel and stop/report a failure; de-energize motors when stationary or stopped on fault. |
+| MOT-10 | Support individual reference character, alignment offset, character order and steps-per-revolution settings; support motor speed tuning. |
+| MOT-11 | Mechanism control shall handle arbitrary installed character combinations, including blanks and special positions, without interpreting their visual artwork. |
+
+## 5. E Ink
+
+| ID | Requirement |
+|---|---|
+| EPD-01 | Render the approved predefined Classic Departures layout at native 792 × 272 landscape resolution. Preserve NEXT DEPARTURE branding and airport visual style in every vacation state. |
+| EPD-02 | Use monochrome only. Four grayscale levels are desired if verified on the actual hardware; pure black-and-white fallback is mandatory. Primary text must be high contrast. |
+| EPD-03 | Display destination, optional subtitle, departure date, local departure time, destination artwork and applicable transportation information. Departure date/time must match the countdown configuration. |
+| EPD-04 | Support built-in destination icons and user-uploaded artwork converted to the supported palette. Icons are independent of transportation mode. |
+| EPD-05 | Fit text within its regions and gracefully omit missing optional fields. |
+| EPD-06 | Provide decorative automatic status text with an optional user override; not live flight status. |
+| EPD-07 | Provide an accurate browser preview of the final display palette and layout. |
+| EPD-08 | Refresh when visible content changes or on manual request; persist artwork and configuration. Automatic rendering and lifecycle updates shall not require an active browser, external art service or Home Assistant. |
+| EPD-09 | Provide an E Ink diagnostic test pattern. |
+
+See [display design](display-design.md) for visual specifications.
+
+## 6. Web interface and connectivity
+
+| ID | Requirement |
+|---|---|
+| WEB-01 | Host a responsive local web interface on the ESP32, usable on desktop and mobile. No cloud service or dedicated phone application. |
+| WEB-02 | Provide Home, Configure Vacation, Settings and Maintenance pages. |
+| WEB-03 | Allow IP access and `http://vacation-countdown.local` where mDNS is supported by the network/platform. |
+| WEB-04 | No user accounts or application password protection. Local-network use only. |
+| WEB-05 | Provide live preview and a single validated Set Next Departure/save operation. Show current configuration, device status and basic hardware faults. |
+| WEB-06 | Provide Wi-Fi, time zone, MQTT and animation configuration; support clearing a vacation. |
+| WEB-07 | Allow configuration access when normal operation is unavailable; do not require a working MQTT broker. |
+| NET-01 | On first boot or failed Wi-Fi setup, expose a temporary Wi-Fi configuration access point; automatically reconnect/retry. |
+| NET-02 | With Wi-Fi and valid time, enter normal operation; otherwise enter setup/recovery. No battery-backed RTC, offline countdown estimation or missed-animation replay. |
+| NET-03 | Expose a basic setup/recovery indication; exact physical display behavior before valid time is an open design detail. |
+
+## 7. Home Assistant / MQTT
+
+| ID | Requirement |
+|---|---|
+| MQTT-01 | Full bidirectional MQTT integration with configurable broker, automatic Home Assistant discovery and one grouped device named Vacation Countdown. |
+| MQTT-02 | The ESP32 is authoritative. Local and MQTT updates share application validation and persistence; report updated state to both interfaces. |
+| MQTT-03 | Expose countdown, vacation information/state, device availability and basic hardware status. |
+| MQTT-04 | Allow remote updates to vacation fields, artwork, transportation, animation settings and supported application settings; allow atomic whole-vacation updates. |
+| MQTT-05 | Expose supported maintenance actions: collective homing/refresh, character testing, E Ink refresh/test, clock sync and restart. Do not reintroduce manual operating modes or individual homing. |
+| MQTT-06 | Publish useful events including countdown change, departure reached, vacation completed, animation start/completion, calibration result and faults. |
+| MQTT-07 | Publish availability, reconnect automatically and avoid replaying retained action commands. Never publish network credentials. |
+| MQTT-08 | Broker loss shall not prevent normal operation with Wi-Fi and valid time. |
+
+## 8. Maintenance, persistence and software updates
+
+| ID | Requirement |
+|---|---|
+| MNT-01 | Provide a collective homing/calibration operation, with per-drum reference character and signed fine-tuning offset settings. |
+| MNT-02 | Provide a way to measure steps between Hall activation edges and configure the revolution step count; no live Hall readout, threshold calibration or statistical analysis. |
+| MNT-03 | Test individual characters or cycle the installed sequence; restore current automatic presentation after tests. No independent calibration command or dedicated maintenance mode. |
+| MNT-04 | Provide serial USB diagnostic logging and basic web/MQTT fault reporting. No web log viewer or historical stats. |
+| MNT-05 | Support motor speed and animation tuning, E Ink diagnostic refresh and restart. |
+| SYS-01 | Persist vacation, artwork, device settings and calibration across restart; protect writes against interrupted updates. |
+| SYS-02 | Support OTA software updates where feasible. Application-file updates are the first priority; full MicroPython firmware OTA is conditional on verified board/partition support. |
+| SYS-03 | Updates shall preserve stored configuration, artwork and calibration; USB remains available for installation/recovery. |
+| SYS-04 | Maintain modular, testable software; keep web/MQTT responsive during mechanical motion, bound hardware operations and isolate/report component faults. |
+| SYS-05 | De-energize stationary motors and avoid unnecessary E Ink refreshes. |
+
+## 9. Explicit non-goals
+
+Multiple vacations or history; separate daily update time; optional departure time; freeform graphical layout editor; password protection; battery-backed RTC and offline time reconstruction; live Hall state monitoring; sensor threshold characterization; historical stats/web logs; persistent manual/maintenance modes; countdown suspension; daily active-trip shuffle; individual calibration initiation; configuration export/import; factory reset; live flight tracking or calendar import. Prior suggestions for these are superseded.
+
+## 10. Remaining details (not approved defaults)
+
+- Exact sticker sequence and active symbol defaults; use opaque IDs, not glyph meanings.
+- Maximum horizon: reject dates requiring more than 999 displayed days is proposed, not yet explicitly accepted. Never silently wrap or misrepresent a number.
+- 200 ms stagger delay and initial motor speed: proposed, verify with hardware. Full revolution policy as in MOT-05.
+- Time zone implementation, ambiguous/nonexistent DST times, boot/recovery display, exact status phrases, icon pack and text size limits.
+- OTA packaging/recovery strategy, hardware pin verification, actual grayscale support. See design and hardware documents.

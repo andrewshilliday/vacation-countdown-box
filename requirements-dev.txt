@@ -1,0 +1,4 @@
+# Desktop development only; not installed on ESP32.
+mpremote
+esptool
+pytest
