@@ -110,7 +110,7 @@ def test_settings_have_prototype_defaults():
     assert validate_settings({}) == {
         "timezone": "America/New_York",
         "time_format": "24h",
-        "animation": {"style": "sequential", "stagger_ms": 200},
+        "animation": {"style": "staggered", "stagger_ms": 200},
     }
     assert validate_settings({"time_format": "12h"})["time_format"] == "12h"
     with pytest.raises(ValidationError):

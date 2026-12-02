@@ -54,7 +54,7 @@ def svg_preview(model):
         svg.extend([
             _text("DEPARTURE DATE", 20, 218, 12, DATA_FONT, "400", class_name="label muted"),
             _text(content["date"], 20, 248, 23, DATA_FONT, "700"),
-            _text("LOCAL TIME", 291, 218, 12, DATA_FONT, "400", class_name="label muted"),
+            _text("TIME", 291, 218, 12, DATA_FONT, "400", class_name="label muted"),
             _text(content["time"], 291, 248, 23, DATA_FONT, "700"),
         ])
         if mode == "flight":

@@ -1,43 +1,76 @@
 # Vacation Countdown
 
-A standalone Wi-Fi vacation countdown appliance inspired by Solari airport departure boards. Three mechanical split-flap drums display the remaining days; a 792 × 272 E Ink display presents the next trip in the Classic Departures style. The software name is Vacation Countdown; the display header remains NEXT DEPARTURE.
+Vacation Countdown is a local-network appliance inspired by Solari airport departure boards. Three 16-position split-flap drums show the remaining days, while a 792 × 272 E Ink panel presents the next trip in the Classic Departures style.
 
-## Start here
+## Project status
 
-- [Requirements](docs/requirements.md): consolidated product baseline.
-- [Architecture](docs/architecture.md): proposed software design and unresolved decisions.
-- [Hardware](docs/hardware.md): inventory, provisional wiring, verification gates.
-- [Display design](docs/display-design.md): approved template and example SVGs.
-- [Development plan](docs/development-plan.md): phased work and acceptance gates.
-- [AGENTS.md](AGENTS.md): standing instructions for Codex.
+The portable application logic, desktop simulator, bitmap renderer, settings UI, artwork catalog, and desktop test suite are usable. The assembled 5.79-inch panel has been tested in black-and-white landscape mode with the expected orientation.
 
-## Development on macOS
+The motors, Hall sensors, MCP23017 expander, and device Wi-Fi/time adapters are not integrated yet. `firmware/main.py` intentionally stops until those platform adapters are supplied. The simulator is useful for developing the application and display behavior, but it is not a substitute for mechanical hardware testing.
 
-Open `/Users/andrew/Documents/Projects/vacation-countdown` in VS Code. If a virtual environment already exists, reuse it.
+## Quick start
 
 ```sh
-cd /Users/andrew/Documents/Projects/vacation-countdown
-# Only create the environment if it does not exist:
-[ -d .venv ] || python3 -m venv .venv
+python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements-dev.txt
 python -m pytest -q
 ```
 
-Choose `.venv/bin/python` in VS Code (Python: Select Interpreter). The tasks `Run starter checks` and `List ESP serial ports` are available from Terminal → Run Task. Listing ports does not flash or actuate the device. No hardware deployment task is provided yet.
+The tests run on the desktop and do not flash, reset, or actuate hardware. Runtime files created by the simulator are ignored by Git.
 
-For one-click simulator use, open Run and Debug (`⇧⌘D` on macOS), choose `Run simulator dashboard`, and press the green play button. VS Code will start the local server and open the dashboard in a browser. Choose `Generate display preview` to regenerate the static SVG preview. The equivalent commands and simulator URLs are in [simulator/README.md](simulator/README.md).
+## Run the simulator
 
-If Git is not initialized, run `git init`. Review `git status` before committing. This archive deliberately contains neither `.git` nor `.venv`; it can be extracted into an existing checkout without replacing those directories. Review any existing same-named files before extracting.
+```sh
+python simulator/server.py
+```
 
-## First Codex prompt
+Then open:
 
-> Read AGENTS.md and every document under docs/. Review the agreed requirements, proposed architecture, hardware and development plan. Identify inconsistencies, technical concerns and unresolved choices, especially CrowPanel pin availability, the E Ink driver, motor positioning and time handling. Do not begin implementation or deploy anything yet. Let's agree on the first development phase.
+| URL | Purpose |
+|---|---|
+| `http://127.0.0.1:8000/` | Configure the single vacation |
+| `http://127.0.0.1:8000/clock` | View the simulated front face |
+| `http://127.0.0.1:8000/settings` | Device settings, Wi-Fi, simulator time, and calibration |
 
-## Repository status
+`/maintenance` remains as a simulator compatibility alias for `/settings`.
+For a static preview, run `python tools/preview.py`; it writes the ignored `simulator/preview.html` file.
 
-The repository contains the portable application rules, desktop simulator,
-mobile-oriented settings UI, E Ink display boundary, Wi-Fi/MQTT adapters and
-desktop tests. Physical CrowPanel, E Ink panel-driver, motor, Hall-sensor and
-pin assignments remain hardware bring-up work. Simulator runtime state and
-uploaded credentials/artwork are intentionally excluded by `.gitignore`.
+## VS Code
+
+The Run and Debug configuration `Run simulator dashboard` starts the local server. Available tasks include running tests, generating the display preview, and listing serial ports. None flashes firmware or energizes a motor.
+
+## Device assets
+
+The ESP32 cannot parse desktop TTF files at runtime. Regenerate bundled assets after changing source fonts or artwork:
+
+```sh
+python tools/build_bitmap_fonts.py
+python tools/build_builtin_artwork.py
+```
+
+The device renderer uses Barlow Condensed for primary display text and IBM Plex Mono for flight and numeric information. Source artwork is retained so bounded device assets can be regenerated.
+
+## Repository layout
+
+- `firmware/` — portable application logic and MicroPython hardware boundaries
+- `simulator/` — local HTTP simulator and E Ink preview endpoint
+- `web/` — simulator pages and styles
+- `assets/` — fonts and source artwork
+- `docs/` — requirements, architecture, hardware notes, and display design
+- `tests/` — desktop tests for application behavior and adapters
+- `tools/` — preview and device-asset generation scripts
+
+## Known limitations and next work
+
+- Wire and verify one motor, Hall sensor, and expander channel before enabling the mechanical runtime; measure actual steps per drum revolution and per-character positions through Settings calibration.
+- Add and verify the ESP32 Wi-Fi, time-sync, MCP23017, and stepper adapters.
+- Complete physical movement, homing, fault-recovery, and long-running tests.
+- Expand MQTT/Home Assistant discovery and command coverage after the core appliance works reliably.
+- OTA, grayscale E Ink, and cloud integrations are intentionally deferred.
+
+Read [docs/requirements.md](docs/requirements.md) for the product baseline, [docs/architecture.md](docs/architecture.md) for implementation boundaries, and [docs/hardware.md](docs/hardware.md) before connecting or powering hardware.
+
+## Safety
+
+Do not energize motors or flash firmware until the exact wiring and target port have been checked. Keep real Wi-Fi credentials and personal trip data out of Git. Review `git status` before committing.

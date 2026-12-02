@@ -1,3 +1,3 @@
 # Development tools
 
-Reserved for packaging, verified deployment and maintenance tooling. No hardware-writing scripts are included. VS Code currently provides safe test and serial-port listing tasks only. Hardware actions require explicit approval.
+These scripts support desktop previews and generation of device assets. `preview.py` generates the static simulator preview, `build_bitmap_fonts.py` converts the approved TTF fonts, `build_builtin_artwork.py` builds bounded PBM artwork, and `capture_renderer_bitmap.py` captures a renderer bitmap for inspection. No tool in this directory flashes firmware, resets hardware, or energizes a motor.

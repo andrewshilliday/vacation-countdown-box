@@ -129,7 +129,7 @@ def validate_settings(value):
     if timezone != "America/New_York":
         raise ValidationError("only America/New_York is supported")
     animation = value.get("animation") or {}
-    style = animation.get("style", "sequential")
+    style = animation.get("style", "staggered")
     if style not in ("sequential", "staggered", "simultaneous"):
         raise ValidationError("unsupported animation style")
     delay = animation.get("stagger_ms", 200)

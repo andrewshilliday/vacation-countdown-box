@@ -19,7 +19,7 @@ Approved concept: one predefined airport-style layout (Option A), not a layout e
 ### Unplanned
 ![Classic Departures unplanned](assets/classic-unplanned.svg)
 
-The approved visual grammar is the same across states. These SVGs recreate the agreed concept, not pixel-perfect production rasters or final artwork. Browser SVG antialiasing does not represent physical panel levels. Final rendering must quantize to verified display palette.
+The approved visual grammar is the same across states. These SVGs recreate the agreed concept, not pixel-perfect production rasters or final artwork; the live renderer and device demo use the current `TIME` label and configurable 12/24-hour format. Browser SVG antialiasing does not represent physical panel levels. Final rendering must quantize to verified display palette.
 
 ## Layout coordinates (proposal based on approved mockup)
 
@@ -30,13 +30,13 @@ The approved visual grammar is the same across states. These SVGs recreate the a
 | Artwork | x≈570–772, y=54–181 | Monochrome destination icon/landmark; independent of transportation |
 | Divider | x=20–772, y=191 | Horizontal rule |
 | Date | x=20–276, y=201–258 | Small label, DD MON YYYY |
-| Time | x=291–459, y=201–258 | LOCAL TIME, HH:MM 24-hour |
+| Time | x=291–459, y=201–258 | TIME, 12- or 24-hour according to settings |
 | Route | x=474–631, y=201–258 | Flight mode only; codes e.g. PHL–FCO |
 | Flight | x=646–772, y=201–258 | Flight mode only; e.g. AA 718 |
 | Custom | x=474–772, y=201–258 | User-defined label and value, merges route/flight |
 | None | entire bottom row split between date/time | Reallocate width, no transportation label |
 
-Keep a clear text/artwork boundary. Use actual glyph metrics to fit text and reject values that exceed their regions rather than clipping or shrinking primary text. Optional subtitle, icon and transportation fields should collapse gracefully. Prototype no-trip placeholders and recovery wording may be simple fixed copy. For active vacation preserve destination/route/date/artwork; change status to BON VOYAGE by default. Trip duration is required for lifecycle, not necessarily a visible field.
+Keep a clear text/artwork boundary. Use actual glyph metrics to fit text, selecting the largest available size and applying an ellipsis only when the smallest supported size still cannot fit. Optional subtitle, icon and transportation fields should collapse gracefully. Prototype no-trip placeholders and recovery wording may be simple fixed copy. For active vacation preserve destination/route/date/artwork; change status to BON VOYAGE by default. Trip duration is required for lifecycle, not necessarily a visible field.
 
 ## Palette and typography
 

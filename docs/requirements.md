@@ -77,7 +77,7 @@ See [display design](display-design.md) for visual specifications.
 | ID | Requirement |
 |---|---|
 | WEB-01 | Host a responsive local web interface on the ESP32, usable on desktop and mobile. No cloud service or dedicated phone application. |
-| WEB-02 | Provide Home, Configure Vacation, Settings and Maintenance pages. |
+| WEB-02 | Provide Home/configuration, Clock face, and Settings pages. Settings includes device settings, Wi-Fi, simulator controls, and calibration; `/maintenance` is only a simulator compatibility alias. |
 | WEB-03 | Allow IP access and `http://vacation-countdown.local` where mDNS is supported by the network/platform. |
 | WEB-04 | No user accounts or application password protection. Local-network use only. |
 | WEB-05 | Provide live preview and a single validated Set Next Departure/save operation. Show current configuration, device status and basic hardware faults. |
@@ -125,7 +125,7 @@ The following choices are practical prototype defaults and remain adjustable con
 
 - Use opaque IDs for the physical sticker sequence and active symbols; do not interpret their artwork in software.
 - Reject vacations requiring more than 999 displayed days. Never silently wrap or misrepresent a number.
-- Use sequential motor animation with a 200 ms start delay parameter. Start with the nominal 2,048 half-step-per-drum-revolution estimate for the 28BYJ-48 plus 32:16 external gearing, then replace it with the measured value. Keep motor speed, homing bound, physical character order, and per-character positions editable through calibration.
+- Use staggered motor animation with a 200 ms start delay parameter by default. Start with the nominal 2,048 half-step-per-drum-revolution estimate for the 28BYJ-48 plus 32:16 external gearing, then replace it with the measured value. Keep motor speed, homing bound, physical character order, and per-character positions editable through calibration.
 - Use black-and-white E Ink only for the prototype. Defer grayscale investigation.
 - Use Barlow Condensed for the Classic Departures display and IBM Plex Mono for flight and other structured travel information.
 - Use generous input-safety limits separate from display-fit limits. Measure text using the selected font, choose the largest available size that fits its approved region, and apply an ellipsis at the smallest size when necessary. Do not reject ordinary destination or travel text solely because of character count.

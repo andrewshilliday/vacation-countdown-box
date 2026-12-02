@@ -1,6 +1,6 @@
-# Software Design Description — initial proposal
+# Software Design Description
 
-This is a design starting point for Codex review, not a validated implementation. Requirements take precedence.
+This document describes the current prototype architecture and the remaining hardware validation work. Requirements take precedence.
 
 ## Architecture
 
@@ -79,7 +79,7 @@ End is local departure date plus duration calendar days at departure local time,
 }
 ```
 
-`vacation: null` means explicitly unplanned. Custom mode uses `heading` and `text` in transportation. None has only `mode`. Example date, icons, special-character IDs, timezone and stagger delay are illustrative; not actual vacation or confirmed calibration. Store separate calibration for each drum: an ordered 16 opaque character list (0–9, blank, special_1–5), optional user-facing labels for those IDs, measured steps/rev, a Hall home reference, and a measured `character_positions` table containing each flap's absolute step position relative to home. The order is configurable, but validation always requires every digit, blank, and five special-character slots. Keep homing and calibration distinct: homing finds the Hall reference; calibration records which character is visible at each position. Until the motors are available, use clearly named placeholder constants and fake hardware tests; do not invent measured values. The first motion implementation is sequential with a configurable 200 ms start delay. Persist credentials separately and never return them in public API/MQTT state. Store artwork as bounded local binary assets; do not put large blobs in routine state. Use staged/validated writes and a recoverable last valid configuration; verify filesystem rename semantics on target. Only save when changed; do not write per motor step.
+`vacation: null` means explicitly unplanned. Custom mode uses `heading` and `text` in transportation. None has only `mode`. Example date, icons, special-character IDs, timezone and stagger delay are illustrative; not actual vacation or confirmed calibration. Store separate calibration for each drum: an ordered 16 opaque character list (0–9, blank, special_1–5), optional user-facing labels for those IDs, measured steps/rev, a Hall home reference, and a measured `character_positions` table containing each flap's absolute step position relative to home. The order is configurable, but validation always requires every digit, blank, and five special-character slots. Keep homing and calibration distinct: homing finds the Hall reference; calibration records which character is visible at each position. Until the motors are available, use clearly named placeholder constants and fake hardware tests; do not invent measured values. The default motion implementation is staggered with a configurable 200 ms start delay. Persist credentials separately and never return them in public API/MQTT state. Store artwork as bounded local binary assets; do not put large blobs in routine state. Use staged/validated writes and a recoverable last valid configuration; verify filesystem rename semantics on target. Only save when changed; do not write per motor step.
 
 ## Motion strategy
 
@@ -118,8 +118,8 @@ Local network only, no app authentication by user decision. Anyone able to acces
 
 ## Desktop simulation
 
-Use fake clock, fake Hall sensors and stepper/drum positions, fake panel framebuffer, in-memory config and MQTT fake. Model Hall active window in simulation only; real hardware uses edge, not field calibration. Simulator UI can be served on desktop with same display model. Test lifecycle boundaries, motion and faults without hardware. Desktop tests now exercise the runtime's narrow adapter boundary; board-specific adapters remain intentionally absent.
+Use fake clock, fake Hall sensors and stepper/drum positions, fake panel framebuffer, in-memory config and MQTT fake. Model Hall active window in simulation only; real hardware uses edge, not field calibration. Simulator UI can be served on desktop with the same display model. Test lifecycle boundaries, motion and faults without hardware. Desktop tests exercise the runtime's narrow adapter boundary; board-specific motor, Hall, expander, Wi-Fi, and time adapters remain intentionally absent.
 
 ## Deferred decisions and assumptions
 
-Exact board revision/pins, MicroPython boot and EPD driver feasibility, actual motor characteristics/current draw/step timing, installed mapping, and final timezone/DST behavior remain unverified. Prototype defaults are sequential motion, editable calibration constants, black-and-white rendering, bounded text validation, and Home Assistant integration through the same authoritative application state as the local interface. No hardware results have been claimed.
+Exact mechanical wiring, motor characteristics/current draw/step timing, installed mapping, and final device timezone/DST behavior remain unverified. The assembled 5.79-inch panel's black-and-white landscape display path is verified; prototype defaults are staggered motion, editable calibration constants, black-and-white rendering, bounded text validation, and Home Assistant integration through the same authoritative application state as the local interface.

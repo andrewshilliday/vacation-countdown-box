@@ -45,7 +45,7 @@ def render_demo(panel):
 
     panel.hline(20, 191, 753, 1)
     label.draw(panel, "DEPARTURE DATE", 20, 215, True)
-    label.draw(panel, "LOCAL TIME", 291, 215, True)
+    label.draw(panel, "TIME", 291, 215, True)
     label.draw(panel, "ROUTE", 474, 215, True)
     label.draw(panel, "FLIGHT", 646, 215, True)
     data.draw(panel, "05 DEC 2026", 20, 248, True)
