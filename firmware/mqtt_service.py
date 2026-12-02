@@ -29,9 +29,16 @@ class MqttService:
     :meth:`handle_message` directly.
     """
 
-    def __init__(self, controller, transport):
+    def __init__(self, controller, transport, application=None):
         self.controller = controller
         self.transport = transport
+        self.application = application or controller
+        self._subscribed_to_changes = hasattr(self.application, "subscribe")
+        if self._subscribed_to_changes:
+            self.application.subscribe(self._on_application_change)
+
+    def _on_application_change(self, snapshot):
+        self.publish_state(snapshot)
 
     def start(self):
         for topic in (
@@ -56,10 +63,10 @@ class MqttService:
     def publish_availability(self, status):
         self.transport.publish(AVAILABILITY_TOPIC, status, retain=True)
 
-    def publish_state(self):
+    def publish_state(self, snapshot=None):
         self.transport.publish(
             STATE_TOPIC,
-            json.dumps(self.controller.snapshot()),
+            json.dumps(snapshot if snapshot is not None else self.controller.snapshot()),
             retain=True,
         )
 
@@ -85,15 +92,16 @@ class MqttService:
                 command = {"type": "action", "action": topic[len(ACTION_COMMAND_PREFIX):]}
             else:
                 raise ValueError("unsupported topic")
-            snapshot = self.controller.apply_command(command)
-        except (TypeError, ValueError, UnicodeError) as error:
+            snapshot = self.application.apply_command(command)
+        except Exception as error:
             result = {"ok": False, "topic": topic, "error": str(error)}
             self.publish_result(result)
             return result
 
         result = {"ok": True, "topic": topic}
         self.publish_result(result)
-        self.publish_state()
+        if not self._subscribed_to_changes:
+            self.publish_state(snapshot)
         return {"result": result, "state": snapshot}
 
     def publish_discovery(self):

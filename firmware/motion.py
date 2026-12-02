@@ -29,18 +29,26 @@ def target_steps(calibration, character):
     if not isinstance(revolution, int) or revolution <= 0:
         raise ValueError("steps_per_revolution must be measured before motion")
     index = target_index(calibration, character)
+    reference = calibration.get("reference_character", "blank")
+    reference_index = target_index(calibration, reference)
     offset = calibration.get("signed_offset_steps", 0)
-    return int(round((index * revolution) / 16.0 + offset)) % revolution
+    relative_index = index - reference_index
+    return int(round((relative_index * revolution) / 16.0 + offset)) % revolution
 
 
 def home_drum(drum, calibration):
     limit = calibration.get("homing_limit_steps", DEFAULT_HOMING_LIMIT_STEPS)
     steps = 0
     try:
+        # Homing must observe a complete active -> inactive -> active
+        # sequence. Checking only the final active level would accept a
+        # sensor that is electrically stuck active.
         if drum.hall_active():
             while drum.hall_active() and steps < limit:
                 drum.step_forward()
                 steps += 1
+            if drum.hall_active():
+                raise RuntimeError("Hall reference did not release within homing limit")
         while not drum.hall_active() and steps < limit:
             drum.step_forward()
             steps += 1

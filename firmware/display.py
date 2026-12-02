@@ -24,14 +24,17 @@ LAYOUT_REGIONS = {
     "none_time": (474, 201, 299, 58),
 }
 
-MAX_DISPLAY_TEXT = {
-    "destination": 20,
-    "subtitle": 24,
-    "status": 24,
-    "route": 7,
-    "flight_number": 10,
-    "custom_heading": 12,
-    "custom_text": 22,
+# Candidate sizes are ordered largest to smallest. The eventual MicroPython
+# renderer will provide matching pre-generated bitmap-font variants; the
+# browser preview measures the embedded TTFs directly.
+TEXT_FIT_PROFILES = {
+    "destination": (531, (43, 40, 36, 32, 28, 24)),
+    "subtitle": (531, (17, 15, 13, 12)),
+    "status": (202, (14, 12, 10)),
+    "route": (158, (19, 17, 15, 13, 11)),
+    "flight_number": (127, (18, 16, 14, 12, 10)),
+    "custom_heading": (299, (19, 17, 15, 13, 11)),
+    "custom_text": (299, (19, 17, 15, 13, 11)),
 }
 
 
@@ -39,11 +42,25 @@ class DisplayValidationError(ValueError):
     pass
 
 
-def _bounded(value, field):
+def fit_text(value, field, measure):
+    """Choose the largest candidate size whose measured text fits."""
     if value is None:
-        return None
-    if len(value) > MAX_DISPLAY_TEXT[field]:
-        raise DisplayValidationError(field + " does not fit its display region")
+        return {"text": None, "size": None, "truncated": False}
+    if field not in TEXT_FIT_PROFILES:
+        raise DisplayValidationError("unknown text fitting field: " + field)
+    width, sizes = TEXT_FIT_PROFILES[field]
+    for size in sizes:
+        if measure(value, size) <= width:
+            return {"text": value, "size": size, "truncated": False}
+    for end in range(len(value) - 1, 0, -1):
+        candidate = value[:end].rstrip() + "…"
+        if measure(candidate, sizes[-1]) <= width:
+            return {"text": candidate, "size": sizes[-1], "truncated": True}
+    return {"text": "…", "size": sizes[-1], "truncated": True}
+
+
+def _text(value):
+    # Fitting is deferred to the renderer, which owns the font metrics.
     return value
 
 
@@ -58,7 +75,7 @@ def _status(state, vacation, countdown):
         return "TIME TO PLAN"
     override = vacation.get("status_override")
     if override:
-        return _bounded(override, "status")
+        return _text(override)
     if state == "active":
         return "BON VOYAGE"
     if countdown is not None and int(countdown) <= 1:
@@ -76,14 +93,14 @@ def _transport_content(transportation):
         route = origin + "–" + destination if origin and destination else None
         return {
             "mode": mode,
-            "route": _bounded(route, "route"),
-            "flight_number": _bounded(transportation.get("flight_number"), "flight_number"),
+            "route": _text(route),
+            "flight_number": _text(transportation.get("flight_number")),
         }
     if mode == "custom":
         return {
             "mode": mode,
-            "heading": _bounded(transportation.get("heading"), "custom_heading"),
-            "text": _bounded(transportation.get("text"), "custom_text"),
+            "heading": _text(transportation.get("heading")),
+            "text": _text(transportation.get("text")),
         }
     return {"mode": "none"}
 
@@ -120,8 +137,8 @@ def compose_display(state, vacation=None, countdown=None):
         "branding": "NEXT DEPARTURE",
         "status": _status(state, vacation, countdown),
         "destination_label": "DESTINATION" if vacation.get("destination") else None,
-        "destination": _bounded(vacation.get("destination"), "destination"),
-        "subtitle": _bounded(vacation.get("subtitle"), "subtitle"),
+        "destination": _text(vacation.get("destination")),
+        "subtitle": _text(vacation.get("subtitle")),
         "artwork": vacation.get("artwork"),
         "date": _format_date(vacation["departure_date"]) if vacation.get("departure_date") else None,
         "time": vacation.get("departure_time"),
@@ -132,6 +149,20 @@ def compose_display(state, vacation=None, countdown=None):
     return model
 
 
+def visible_display_model(model):
+    """Return only the fields that can affect E Ink pixels.
+
+    Countdown is deliberately excluded because it belongs to the mechanical
+    drums and is not drawn in the Classic Departures E Ink layout.
+    """
+    return {
+        "width": model["width"],
+        "height": model["height"],
+        "palette": model.get("palette"),
+        "content": model.get("content"),
+    }
+
+
 def preview_changed(previous, current):
     """Return whether a visible display update is required."""
-    return previous != current
+    return visible_display_model(previous) != visible_display_model(current)

@@ -1,7 +1,7 @@
 """Portable packed 1-bit framebuffer and E Ink refresh boundary."""
 
 from firmware.artwork import pbm_pixels
-from firmware.display import DISPLAY_HEIGHT, DISPLAY_WIDTH
+from firmware.display import DISPLAY_HEIGHT, DISPLAY_WIDTH, visible_display_model
 
 try:
     import framebuf as _framebuf
@@ -80,8 +80,13 @@ class EinkRenderer:
         if text:
             font.draw(framebuffer, str(text), x, baseline, True)
 
+    def force_refresh(self):
+        """Invalidate the cached visible model for a diagnostic refresh."""
+        self._last_model = None
+
     def render(self, model):
-        if model == self._last_model:
+        visible_model = visible_display_model(model)
+        if visible_model == self._last_model:
             return False
         framebuffer = FrameBuffer(model["width"], model["height"])
         framebuffer.clear()
@@ -107,5 +112,5 @@ class EinkRenderer:
             self._text(framebuffer, self.data_font, transport.get("heading"), 474, 218)
             self._text(framebuffer, self.data_font, transport.get("text"), 474, 248)
         self.panel.update(bytes(framebuffer.data))
-        self._last_model = model
+        self._last_model = visible_model
         return True

@@ -8,9 +8,9 @@ from firmware.display import (
     DISPLAY_HEIGHT,
     DISPLAY_WIDTH,
     PRIMARY_FONT,
-    DisplayValidationError,
     compose_display,
     display_model,
+    fit_text,
     preview_changed,
 )
 from firmware.motion import FakeDrum, default_calibration, home_drum, reconcile_targets, target_steps
@@ -93,7 +93,7 @@ def test_validation_rejects_invalid_required_data_and_horizon():
     with pytest.raises(ValidationError):
         validate_vacation(vacation(duration_days=0))
     with pytest.raises(ValidationError):
-        validate_vacation(vacation(destination="A" * 21))
+        validate_vacation(vacation(destination="A" * 81))
     with pytest.raises(ValidationError):
         validate_vacation(vacation(departure_date="2027-02-29"))
 
@@ -130,7 +130,29 @@ def test_motion_has_bounded_failure_and_parameterized_mapping():
         home_drum(drum, calibration)
     assert drum.released
     calibration["steps_per_revolution"] = 160
-    assert target_steps(calibration, "special_1") == 110
+    assert target_steps(calibration, "special_1") == 10
+
+
+def test_motion_rejects_hall_sensor_stuck_active():
+    drum = FakeDrum(steps_per_revolution=32, reference_step=8, active_width=32)
+    calibration = default_calibration()
+    calibration["homing_limit_steps"] = 5
+
+    with pytest.raises(RuntimeError, match="did not release"):
+        home_drum(drum, calibration)
+
+    assert drum.released
+
+
+def test_motion_targets_are_relative_to_configured_reference_character():
+    calibration = default_calibration()
+    calibration["steps_per_revolution"] = 160
+    calibration["reference_character"] = "5"
+    calibration["signed_offset_steps"] = 2
+
+    assert target_steps(calibration, "5") == 2
+    assert target_steps(calibration, "6") == 12
+    assert target_steps(calibration, "4") == 152
 
 
 def test_unchanged_target_does_not_request_motion():
@@ -185,14 +207,34 @@ def test_active_status_override_and_preview_change():
     assert not preview_changed(first, first)
 
 
+def test_preview_change_ignores_mechanical_countdown():
+    model = compose_display(SCHEDULED, vacation(), "007")
+    changed_countdown = compose_display(SCHEDULED, vacation(), "006")
+    assert not preview_changed(model, changed_countdown)
+
+
 def test_unplanned_state_ignores_status_override():
     trip = vacation(status_override="CUSTOM STATUS")
     assert compose_display("unplanned", trip)["content"]["status"] == "TIME TO PLAN"
 
 
-def test_display_rejects_text_that_exceeds_region_budget():
-    with pytest.raises(DisplayValidationError):
-        compose_display(SCHEDULED, vacation(destination="A" * 21), "007")
+def test_display_accepts_natural_text_and_defers_width_to_renderer():
+    value = "A destination name longer than twenty characters"
+    model = compose_display(SCHEDULED, vacation(destination=value), "007")
+    assert model["content"]["destination"] == value
+
+
+def test_fit_text_chooses_size_then_ellipsis_when_needed():
+    measure = lambda text, size: len(text) * size
+    assert fit_text("ROME", "destination", measure) == {
+        "text": "ROME",
+        "size": 43,
+        "truncated": False,
+    }
+    fitted = fit_text("A very long destination name", "destination", measure)
+    assert fitted["size"] == 24
+    assert fitted["truncated"]
+    assert fitted["text"].endswith("…")
 
 
 def test_application_controller_is_authoritative_for_vacation_and_motion():
@@ -223,6 +265,32 @@ def test_application_controller_commands_are_atomic_and_actions_are_explicit():
     assert controller.snapshot()["motion_pending"]
     with pytest.raises(ValueError):
         controller.apply_command({"type": "action", "action": "unknown"})
+
+
+def test_refresh_actions_separate_display_refresh_from_mechanical_home():
+    controller = ApplicationController(now("2027-06-17", "16:29"), vacation())
+    controller.take_motion_request()
+
+    controller.request_action("refresh_display")
+    assert not controller.snapshot()["motion_pending"]
+    assert controller.snapshot()["display_refresh_pending"]
+    assert controller.take_display_refresh_request()
+
+    controller.request_action("home_and_refresh")
+    assert controller.snapshot()["motion_pending"]
+    assert controller.snapshot()["display_refresh_pending"]
+
+
+def test_application_controller_keeps_previous_vacation_when_evaluation_fails():
+    controller = ApplicationController(now("2027-06-17", "16:29"))
+    controller.set_vacation(vacation())
+    controller.take_motion_request()
+    before = controller.snapshot()
+
+    with pytest.raises(ValueError, match="outside the supported display range"):
+        controller.set_vacation(vacation(departure_date="2030-06-18"))
+
+    assert controller.snapshot() == before
 
 
 def test_preview_contains_native_svg_dimensions_and_all_scenarios():

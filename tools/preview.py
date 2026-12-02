@@ -14,11 +14,12 @@ def _escape(value):
     return html.escape("" if value is None else str(value))
 
 
-def _text(value, x, y, size, family, weight="400", anchor="start", class_name=""):
+def _text(value, x, y, size, family, weight="400", anchor="start", class_name="", fit_field=None):
+    fit = ' data-fit="%s"' % fit_field if fit_field else ""
     return (
-        '<text class="%s" x="%s" y="%s" font-family="%s" font-size="%s" '
+        '<text class="%s" x="%s" y="%s" font-family="%s" font-size="%s"%s '
         'font-weight="%s" text-anchor="%s">%s</text>'
-        % (class_name, x, y, family, size, weight, anchor, _escape(value))
+        % (class_name, x, y, family, size, fit, weight, anchor, _escape(value))
     )
 
 
@@ -35,11 +36,11 @@ def svg_preview(model):
         '<rect width="792" height="272" fill="white"/>',
         '<rect width="792" height="44" fill="black"/>',
         _text(content["branding"], 20, 29, 21, PRIMARY_FONT, "700", class_name="header"),
-        _text(content["status"], 772, 28, 14, DATA_FONT, "400", "end", "header"),
+        _text(content["status"], 772, 28, 14, DATA_FONT, "400", "end", "header", "status"),
     ]
     svg.append(_text(content["destination_label"], 20, 72, 12, DATA_FONT, "400", class_name="label muted"))
-    svg.append(_text(content["destination"], 20, 119, 43, PRIMARY_FONT, "700"))
-    svg.append(_text(content["subtitle"], 20, 148, 17, PRIMARY_FONT, "400", class_name="muted"))
+    svg.append(_text(content["destination"], 20, 119, 43, PRIMARY_FONT, "700", fit_field="destination"))
+    svg.append(_text(content["subtitle"], 20, 148, 17, PRIMARY_FONT, "400", class_name="muted", fit_field="subtitle"))
 
     # A neutral artwork placeholder keeps the preview useful without inventing
     # a destination icon pack or claiming that artwork conversion is complete.
@@ -59,14 +60,14 @@ def svg_preview(model):
         if mode == "flight":
             svg.extend([
                 _text("ROUTE", 474, 218, 12, DATA_FONT, "400", class_name="label muted"),
-                _text(transport["route"], 474, 248, 19, DATA_FONT, "700"),
+                _text(transport["route"], 474, 248, 19, DATA_FONT, "700", fit_field="route"),
                 _text("FLIGHT", 646, 218, 12, DATA_FONT, "400", class_name="label muted"),
-                _text(transport["flight_number"], 646, 248, 18, DATA_FONT, "700"),
+                _text(transport["flight_number"], 646, 248, 18, DATA_FONT, "700", fit_field="flight_number"),
             ])
         elif mode == "custom":
             svg.extend([
-                _text(transport["heading"], 474, 218, 12, DATA_FONT, "400", class_name="label muted"),
-                _text(transport["text"], 474, 248, 19, DATA_FONT, "700"),
+                _text(transport["heading"], 474, 218, 12, DATA_FONT, "400", class_name="label muted", fit_field="custom_heading"),
+                _text(transport["text"], 474, 248, 19, DATA_FONT, "700", fit_field="custom_text"),
             ])
     else:
         svg.append(_text("WHERE TO NEXT?", 396, 232, 26, PRIMARY_FONT, "700", "middle"))
@@ -115,6 +116,11 @@ text.header{fill:white}.label{fill:#555}.muted{fill:#555}
 </style></head><body><main><h1>Vacation Countdown — Classic Departures</h1>
 <p>Desktop preview only. It uses the approved 792 × 272 geometry and black-and-white palette.</p>
 %s
+<script>
+const FITS={destination:{width:531,sizes:[43,40,36,32,28,24]},subtitle:{width:531,sizes:[17,15,13,12]},status:{width:202,sizes:[14,12,10]},route:{width:158,sizes:[19,17,15,13,11]},flight_number:{width:127,sizes:[18,16,14,12,10]},custom_heading:{width:299,sizes:[19,17,15,13,11]},custom_text:{width:299,sizes:[19,17,15,13,11]}};
+function fitText(node){const spec=FITS[node.dataset.fit];if(!spec||!node.textContent)return;const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d'),style=getComputedStyle(node),original=node.textContent;for(const size of spec.sizes){ctx.font=style.fontWeight+' '+size+'px '+style.fontFamily;if(ctx.measureText(original).width<=spec.width){node.setAttribute('font-size',size);return;}}for(let end=original.length-1;end>0;end--){const candidate=original.slice(0,end).trimEnd()+'…';ctx.font=style.fontWeight+' '+spec.sizes[spec.sizes.length-1]+'px '+style.fontFamily;if(ctx.measureText(candidate).width<=spec.width){node.textContent=candidate;node.setAttribute('font-size',spec.sizes[spec.sizes.length-1]);return;}}node.textContent='…';node.setAttribute('font-size',spec.sizes[spec.sizes.length-1]);}
+document.querySelectorAll('text[data-fit]').forEach(fitText);
+</script>
 </main></body></html>""" % "\n".join(cards)
 
 

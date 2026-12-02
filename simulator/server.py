@@ -11,6 +11,7 @@ if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from firmware.app import ApplicationController
+from firmware.application import ApplicationCoordinator
 from firmware.artwork import ArtworkError, ArtworkStore, pbm_to_svg
 from firmware.config import ValidationError
 from firmware.storage import ConfigurationStore, MaintenanceStore, StorageError, load_controller
@@ -40,16 +41,13 @@ def current_local_now():
 
 class ApiHandler(BaseHTTPRequestHandler):
     controller = None
+    application = None
     store = None
     maintenance_store = None
     maintenance = None
     artwork_store = None
     network_service = None
     clock_override = None
-
-    def _save(self):
-        if self.store is not None:
-            self.store.save(self.controller.vacation, self.controller.settings)
 
     def _send(self, status, payload, content_type="application/json"):
         if isinstance(payload, bytes):
@@ -82,10 +80,10 @@ class ApiHandler(BaseHTTPRequestHandler):
             else:
                 self._send(404, {"error": "not found"})
         elif self.path == "/api/state":
-            self.controller.set_now(self.clock_override or current_local_now())
+            self.application.set_now(self.clock_override or current_local_now())
             self._send(200, self.controller.snapshot())
         elif self.path == "/api/display":
-            self.controller.set_now(self.clock_override or current_local_now())
+            self.application.set_now(self.clock_override or current_local_now())
             self._send(200, {"display": self.controller.display_snapshot(), "target": list(self.controller._target)})
         elif self.path == "/api/artwork":
             self._send(200, {"artwork": self.artwork_store.descriptor() if self.artwork_store else None})
@@ -108,9 +106,8 @@ class ApiHandler(BaseHTTPRequestHandler):
 
     def do_DELETE(self):
         if self.path == "/api/vacation":
-            result = self.controller.clear_vacation()
             try:
-                self._save()
+                result = self.application.clear_vacation()
             except (ValueError, StorageError) as error:
                 self._send(500, {"error": str(error)})
                 return
@@ -128,8 +125,7 @@ class ApiHandler(BaseHTTPRequestHandler):
                 if vacation is not None:
                     updated = dict(vacation)
                     updated["artwork"] = descriptor
-                    self.controller.set_vacation(updated)
-                    self._save()
+                    self.application.set_vacation(updated)
                 self._send(200, {"artwork": descriptor, "state": self.controller.snapshot()})
             except (KeyError, TypeError, ValueError, ArtworkError, StorageError) as error:
                 self._send(400, {"error": str(error)})
@@ -147,7 +143,7 @@ class ApiHandler(BaseHTTPRequestHandler):
             return
         try:
             action = self.path.rsplit("/", 1)[1]
-            self._send(200, self.controller.request_action(action))
+            self._send(200, self.application.request_action(action))
         except ValueError as error:
             self._send(400, {"error": str(error)})
 
@@ -182,13 +178,12 @@ class ApiHandler(BaseHTTPRequestHandler):
         try:
             payload = self._read_json()
             if self.path == "/api/vacation":
-                result = self.controller.set_vacation(payload)
+                result = self.application.set_vacation(payload)
             elif self.path == "/api/settings":
-                result = self.controller.set_settings(payload)
+                result = self.application.set_settings(payload)
             else:
                 self._send(404, {"error": "not found"})
                 return
-            self._save()
             self._send(200, result)
         except (ValueError, ValidationError, KeyError, StorageError) as error:
             self._send(400, {"error": str(error)})
@@ -197,8 +192,9 @@ class ApiHandler(BaseHTTPRequestHandler):
         return
 
 
-def create_server(controller, host="127.0.0.1", port=8000, store=None, maintenance_store=None, artwork_store=None, network_service=None):
+def create_server(controller, host="127.0.0.1", port=8000, store=None, maintenance_store=None, artwork_store=None, network_service=None, application=None):
     ApiHandler.controller = controller
+    ApiHandler.application = application or ApplicationCoordinator(controller, store)
     ApiHandler.store = store
     ApiHandler.maintenance_store = maintenance_store
     ApiHandler.artwork_store = artwork_store
@@ -220,7 +216,8 @@ def main():
     artwork_store = ArtworkStore(str(ROOT / "simulator" / "artwork.pbm"))
     network_service = WifiService(_SimulatedWifiAdapter(), WifiCredentialsStore(str(ROOT / "simulator" / "wifi.json")))
     controller = load_controller(store, current_local_now())
-    server = create_server(controller, store=store, maintenance_store=maintenance_store, artwork_store=artwork_store, network_service=network_service)
+    application = ApplicationCoordinator(controller, store)
+    server = create_server(controller, store=store, maintenance_store=maintenance_store, artwork_store=artwork_store, network_service=network_service, application=application)
     print("Vacation Countdown simulator: http://%s:%s" % server.server_address)
     try:
         server.serve_forever()

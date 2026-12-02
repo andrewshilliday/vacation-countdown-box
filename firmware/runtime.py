@@ -11,6 +11,7 @@ except ImportError:  # pragma: no cover - desktop test fallback
     import time as _time
 
 from firmware.app import ApplicationController
+from firmware.display import visible_display_model
 from firmware.time_service import TimeUnavailable
 
 
@@ -35,16 +36,30 @@ class FirmwareRuntime:
     Adapters are intentionally duck-typed.  Optional adapters may implement
     ``poll(now_ms)``, while display and motion adapters implement ``render``
     and ``start``/``poll`` respectively.  Motion must never expose a blocking
-    multi-step operation to this loop.
+    multi-step operation to this loop. The default 5 ms loop cadence keeps
+    motion polling responsive; Wi-Fi and MQTT housekeeping is independently
+    throttled by ``service_interval_ms``.
     """
 
-    def __init__(self, controller, time_service, network=None, mqtt=None, display=None, motion=None):
+    def __init__(
+        self,
+        controller,
+        time_service,
+        network=None,
+        mqtt=None,
+        display=None,
+        motion=None,
+        application=None,
+        service_interval_ms=100,
+    ):
         self.controller = controller
+        self.application = application or controller
         self.time_service = time_service
         self.network = network
         self.mqtt = mqtt
         self.display = display
         self.motion = motion
+        self.service_interval_ms = service_interval_ms
         self.ready = False
         self.last_error = None
         self.last_time = None
@@ -52,6 +67,8 @@ class FirmwareRuntime:
         self._motion_active = False
         self._motion_started_at = None
         self._last_state = None
+        self._last_network_poll = None
+        self._last_mqtt_poll = None
 
     def _poll(self, adapter, now_ms):
         if adapter is not None and hasattr(adapter, "poll"):
@@ -63,11 +80,23 @@ class FirmwareRuntime:
         except Exception as error:
             self._set_fault(error)
 
+    def _poll_service(self, adapter, now_ms, last_poll):
+        if last_poll is None or now_ms - last_poll >= self.service_interval_ms:
+            self._safe_poll(adapter, now_ms)
+            return now_ms
+        return last_poll
+
     def _set_fault(self, error):
         self.last_error = str(error)
         self.controller.record_fault(self.last_error)
 
-    def _poll_motion(self, now_ms):
+    def _poll_motion(self, now_ms, allow_start=True):
+        """Advance an active move and optionally start a pending move.
+
+        Finishing a move that was already started is safe during recovery.
+        Starting a new automatic move is not: it must wait until the runtime
+        has obtained valid local time again.
+        """
         if self.motion is None:
             return
         if self._motion_active:
@@ -75,11 +104,18 @@ class FirmwareRuntime:
                 done = self.motion.poll(now_ms)
             except Exception as error:
                 self._motion_active = False
+                self._motion_started_at = None
+                # The move may have advanced zero or many steps. Requeue a
+                # collective home/reconcile request rather than assuming the
+                # open-loop physical position is still known.
+                self.controller.requeue_motion()
                 self._set_fault(error)
                 return
             if done:
                 self._motion_active = False
                 self._motion_started_at = None
+            return
+        if not allow_start:
             return
         if not self.controller.snapshot()["motion_pending"]:
             return
@@ -91,16 +127,21 @@ class FirmwareRuntime:
             self._motion_active = True
             self._motion_started_at = now_ms
         except Exception as error:
+            self.controller.requeue_motion()
             self._set_fault(error)
 
     def _render_if_changed(self):
         if self.display is None:
             return
         model = self.controller.display_snapshot()
-        if model == self._last_display:
+        visible_model = visible_display_model(model)
+        force = self.controller.take_display_refresh_request()
+        if visible_model == self._last_display and not force:
             return
+        if force and hasattr(self.display, "force_refresh"):
+            self.display.force_refresh()
         self.display.render(model)
-        self._last_display = model
+        self._last_display = visible_model
 
     def step(self, now_ms=None):
         """Run one bounded service iteration and return runtime diagnostics."""
@@ -109,8 +150,8 @@ class FirmwareRuntime:
 
         # These calls must remain short and non-blocking.  In particular, a
         # long motor move must not prevent MQTT or Wi-Fi housekeeping.
-        self._safe_poll(self.network, now_ms)
-        self._safe_poll(self.mqtt, now_ms)
+        self._last_network_poll = self._poll_service(self.network, now_ms, self._last_network_poll)
+        self._last_mqtt_poll = self._poll_service(self.mqtt, now_ms, self._last_mqtt_poll)
 
         try:
             current = self.time_service.now()
@@ -118,17 +159,23 @@ class FirmwareRuntime:
             self.ready = False
             self.last_time = None
             self._set_fault(error)
-            self._poll_motion(now_ms)
+            # Complete an already-started move, but do not turn the
+            # controller's pending startup/automatic request into motion
+            # while time is unavailable.
+            self._poll_motion(now_ms, allow_start=False)
             return self.status()
 
         self.ready = True
         self.last_time = current
-        self.controller.set_now(current)
-        self._poll_motion(now_ms)
+        self.application.set_now(current)
+        # Render before starting/advancing motion. A panel update may block
+        # for a significant fraction of a second; it must never interrupt an
+        # already-active motor step sequence.
         try:
             self._render_if_changed()
         except Exception as error:
             self._set_fault(error)
+        self._poll_motion(now_ms)
 
         snapshot = self.controller.snapshot()
         self._last_state = snapshot["state"]
@@ -144,8 +191,8 @@ class FirmwareRuntime:
             "state": self._last_state,
         }
 
-    def run_forever(self, interval_ms=100):
-        """Run the service loop; platform adapters remain responsible for I/O bounds."""
+    def run_forever(self, interval_ms=5):
+        """Run the fast loop; adapters remain responsible for I/O bounds."""
         while True:
             self.step()
             _sleep_ms(interval_ms)

@@ -14,10 +14,16 @@ are blocking I/O and peak heap use, not the calendar calculations.
   not parse TTF files at runtime.
 - E Ink refreshes happen only when the visible display model changes. A web
   page visit must not trigger a refresh.
-- Countdown evaluation can run once per service iteration, but the display
-  and motors should only be scheduled when their inputs change. A normal loop
-  interval around 100 ms is adequate; exact motor step cadence belongs to the
-  hardware adapter.
+- Countdown evaluation can run once per fast service iteration, but the display
+  and motors should only be scheduled when their inputs change. The prototype
+  runtime uses a 5 ms cooperative loop so a motor adapter can meet an initial
+  8 ms step interval without requiring threads. Wi-Fi and MQTT housekeeping is
+  independently throttled to about 100 ms and must remain non-blocking. The
+  motor adapter must schedule steps from elapsed time; it must not assume that
+  one physical step occurs on every runtime iteration.
+- E Ink rendering is scheduled before motion polling. A panel update may block,
+  so it must never interrupt an already-active motor sequence. Rendering is
+  also skipped when only the mechanical countdown changes.
 - HTTP request bodies, JSON commands, artwork and log messages must be bounded.
   Do not build unbounded strings or retain request history.
 - One motion owner controls the expander output shadow. Motor polling must be

@@ -1,6 +1,7 @@
 import json
 
 from firmware.app import ApplicationController
+from firmware.application import ApplicationCoordinator
 from firmware.mqtt_contract import (
     ACTION_COMMAND_PREFIX,
     AVAILABILITY_TOPIC,
@@ -9,6 +10,7 @@ from firmware.mqtt_contract import (
     VACATION_COMMAND_TOPIC,
 )
 from firmware.mqtt_service import MqttService
+from firmware.storage import ConfigurationStore
 
 
 class FakeTransport:
@@ -87,3 +89,21 @@ def test_action_topic_uses_same_controller_command_path():
 
     assert result["result"]["ok"]
     assert service.controller.snapshot()["motion_pending"]
+
+
+def test_coordinator_persists_mqtt_configuration_and_publishes_clock_changes(tmp_path):
+    transport = FakeTransport()
+    controller = ApplicationController(now())
+    store = ConfigurationStore(str(tmp_path / "config.json"))
+    application = ApplicationCoordinator(controller, store)
+    service = MqttService(controller, transport, application)
+    service.start()
+
+    application.set_vacation(vacation())
+    assert store.load()["vacation"]["destination"] == "Rome"
+    before = len(payloads(transport, STATE_TOPIC))
+
+    application.set_now({"date": "2027-06-18", "time": "16:30"})
+    states = payloads(transport, STATE_TOPIC)
+    assert len(states) == before + 1
+    assert states[-1]["state"] == "active"

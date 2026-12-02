@@ -128,7 +128,7 @@ The following choices are practical prototype defaults and remain adjustable con
 - Use sequential motor animation with a 200 ms start delay parameter. Keep motor speed, homing bound, steps per revolution, reference character and signed offset as editable per-drum calibration constants.
 - Use black-and-white E Ink only for the prototype. Defer grayscale investigation.
 - Use Barlow Condensed for the Classic Departures display and IBM Plex Mono for flight and other structured travel information.
-- Use bounded text fields and reject values that do not fit the approved layout; do not dynamically shrink primary text in the first renderer.
+- Use generous input-safety limits separate from display-fit limits. Measure text using the selected font, choose the largest available size that fits its approved region, and apply an ellipsis at the smallest size when necessary. Do not reject ordinary destination or travel text solely because of character count.
 - Support `America/New_York` only in the prototype. Keep the timezone behind a provider boundary so an open-source version can later add an IANA timezone database or additional supported zones. Implement New York daylight-saving rules in the initial MicroPython time provider.
 - Show a simple setup/recovery presentation when valid time is unavailable; do not compute or animate an unreliable countdown.
 - Defer OTA, grayscale, and advanced MQTT maintenance/artwork commands until the core appliance works. User-uploaded artwork is supported as a bounded 1-bit bitmap upload; exact device-side panel integration remains hardware-dependent.

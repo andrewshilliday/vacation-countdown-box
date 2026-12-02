@@ -45,11 +45,17 @@ class FakeMotion:
         self.started = []
         self.polls = []
         self.done = False
+        self.fail_start = False
+        self.fail_poll = False
 
     def start(self, request, now_ms):
+        if self.fail_start:
+            raise RuntimeError("motion start failed")
         self.started.append((request, now_ms))
 
     def poll(self, now_ms):
+        if self.fail_poll:
+            raise RuntimeError("motion poll failed")
         self.polls.append(now_ms)
         return self.done
 
@@ -79,19 +85,36 @@ def test_runtime_services_network_during_nonblocking_motion_and_renders_once():
     assert second["motion_active"]
 
 
-def test_runtime_renders_when_time_changes_visible_countdown():
+def test_runtime_keeps_motion_cadence_separate_from_slow_services():
+    clock = lambda: {"date": "2027-06-17", "time": "16:29"}
+    network = FakeNetwork()
+    mqtt = FakeMqtt()
+    motion = FakeMotion()
+    value = runtime(clock, network=network, mqtt=mqtt, motion=motion)
+
+    value.step(100)
+    value.step(105)
+    value.step(110)
+    value.step(205)
+
+    assert network.calls == [100, 205]
+    assert mqtt.calls == [100, 205]
+    assert motion.polls == [105, 110, 205]
+
+
+def test_runtime_does_not_refresh_when_only_mechanical_countdown_changes():
     current = [{"date": "2027-06-17", "time": "16:29"}]
     clock = lambda: current[0]
     display = FakeDisplay()
     motion = FakeMotion()
-    value = runtime(clock, display=display, motion=motion)
+    trip = dict(vacation(), departure_date="2027-07-20")
+    value = FirmwareRuntime(ApplicationController(clock(), trip), TimeService(clock), display=display, motion=motion)
 
     value.step(100)
-    current[0] = {"date": "2027-06-17", "time": "16:30"}
+    current[0] = {"date": "2027-06-18", "time": "16:29"}
     value.step(200)
 
-    assert len(display.models) == 2
-    assert display.models[-1]["countdown"] == 1
+    assert len(display.models) == 1
 
 
 def test_runtime_does_not_claim_motion_complete_without_motion_adapter():
@@ -114,6 +137,63 @@ def test_runtime_enters_recovery_when_time_is_unavailable():
     assert status["ready"] is False
     assert status["time"] is None
     assert "unavailable" in status["fault"]
+
+
+def test_runtime_does_not_start_pending_automatic_motion_without_valid_time():
+    clock = lambda: {"date": "2027-06-17", "time": "16:29"}
+    motion = FakeMotion()
+    service = TimeService(clock, is_valid=lambda: False)
+    value = FirmwareRuntime(ApplicationController(clock(), vacation()), service, motion=motion)
+
+    status = value.step(100)
+
+    assert not motion.started
+    assert status["motion_active"] is False
+    assert value.controller.snapshot()["motion_pending"]
+
+
+def test_runtime_finishes_active_motion_during_time_recovery():
+    clock = lambda: {"date": "2027-06-17", "time": "16:29"}
+    valid = [True]
+    service = TimeService(clock, is_valid=lambda: valid[0])
+    motion = FakeMotion()
+    value = FirmwareRuntime(ApplicationController(clock(), vacation()), service, motion=motion)
+
+    value.step(100)
+    motion.done = True
+    valid[0] = False
+    status = value.step(200)
+
+    assert len(motion.started) == 1
+    assert motion.polls == [200]
+    assert status["motion_active"] is False
+
+
+def test_runtime_requeues_motion_when_start_fails():
+    clock = lambda: {"date": "2027-06-17", "time": "16:29"}
+    motion = FakeMotion()
+    motion.fail_start = True
+    value = runtime(clock, motion=motion)
+
+    status = value.step(100)
+
+    assert status["motion_active"] is False
+    assert value.controller.snapshot()["motion_pending"]
+    assert "motion start failed" in status["fault"]
+
+
+def test_runtime_requeues_motion_when_active_poll_fails():
+    clock = lambda: {"date": "2027-06-17", "time": "16:29"}
+    motion = FakeMotion()
+    value = runtime(clock, motion=motion)
+    value.step(100)
+    motion.fail_poll = True
+
+    status = value.step(200)
+
+    assert status["motion_active"] is False
+    assert value.controller.snapshot()["motion_pending"]
+    assert "motion poll failed" in status["fault"]
 
 
 def test_adapter_failure_isolated_so_mqtt_still_gets_serviced():

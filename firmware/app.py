@@ -6,6 +6,9 @@ from firmware.display import compose_display
 from firmware.mqtt_contract import SUPPORTED_ACTIONS
 
 
+_UNSET = object()
+
+
 class ApplicationController:
     def __init__(self, now, vacation=None, settings=None):
         self.now = now
@@ -13,26 +16,30 @@ class ApplicationController:
         self.settings = validate_settings(settings)
         self._target = None
         self._motion_pending = True
+        self._display_refresh_pending = False
         self._last_error = None
         self._recompute()
 
-    def _recompute(self):
-        result = evaluate(self.vacation, self.now)
+    def _recompute(self, vacation=_UNSET, now=_UNSET):
+        """Evaluate proposed state before committing it to the controller."""
+        proposed_vacation = self.vacation if vacation is _UNSET else vacation
+        proposed_now = self.now if now is _UNSET else now
+        result = evaluate(proposed_vacation, proposed_now)
         target = result["target"]
         if self._target is None or target != self._target:
             self._motion_pending = True
+        self.vacation = proposed_vacation
+        self.now = proposed_now
         self._target = target
         self._evaluation = result
 
     def set_now(self, now):
-        self.now = now
-        self._recompute()
+        self._recompute(now=now)
         return self.snapshot()
 
     def set_vacation(self, vacation):
         normalized = validate_vacation(vacation)
-        self.vacation = normalized
-        self._recompute()
+        self._recompute(vacation=normalized)
         return self.snapshot()
 
     def clear_vacation(self):
@@ -45,6 +52,40 @@ class ApplicationController:
     def request_action(self, action):
         if action not in SUPPORTED_ACTIONS:
             raise ValueError("unsupported action")
+        self._display_refresh_pending = True
+        if action == "home_and_refresh":
+            self._motion_pending = True
+        return self.snapshot()
+
+    def take_display_refresh_request(self):
+        requested = self._display_refresh_pending
+        self._display_refresh_pending = False
+        return requested
+
+    def _transaction_state(self):
+        return {
+            "now": self.now,
+            "vacation": self.vacation,
+            "settings": self.settings,
+            "target": self._target,
+            "evaluation": self._evaluation,
+            "motion_pending": self._motion_pending,
+            "display_refresh_pending": self._display_refresh_pending,
+            "last_error": self._last_error,
+        }
+
+    def _restore_transaction_state(self, state):
+        self.now = state["now"]
+        self.vacation = state["vacation"]
+        self.settings = state["settings"]
+        self._target = state["target"]
+        self._evaluation = state["evaluation"]
+        self._motion_pending = state["motion_pending"]
+        self._display_refresh_pending = state["display_refresh_pending"]
+        self._last_error = state["last_error"]
+
+    def requeue_motion(self):
+        """Retry the latest desired target after a failed hardware request."""
         self._motion_pending = True
         return self.snapshot()
 
@@ -79,6 +120,7 @@ class ApplicationController:
             "days_until_departure": self._evaluation["days_until_departure"],
             "target": list(self._target),
             "motion_pending": self._motion_pending,
+            "display_refresh_pending": self._display_refresh_pending,
             "fault": self._last_error,
         }
 

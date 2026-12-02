@@ -3,12 +3,14 @@
 from firmware.date_math import parse_date, parse_time
 
 MAX_COUNTDOWN_DAYS = 999
-MAX_DESTINATION_LENGTH = 20
-MAX_SUBTITLE_LENGTH = 24
-MAX_STATUS_LENGTH = 24
-MAX_CUSTOM_HEADING_LENGTH = 12
-MAX_CUSTOM_TEXT_LENGTH = 22
-MAX_FLIGHT_NUMBER_LENGTH = 10
+# Input-safety limits, not display-fit limits. The renderer measures text
+# against its actual font and selects a size or applies an ellipsis.
+MAX_DESTINATION_LENGTH = 80
+MAX_SUBTITLE_LENGTH = 80
+MAX_STATUS_LENGTH = 80
+MAX_CUSTOM_HEADING_LENGTH = 32
+MAX_CUSTOM_TEXT_LENGTH = 80
+MAX_FLIGHT_NUMBER_LENGTH = 24
 SPECIAL_CHARACTER_IDS = ("special_1", "special_2", "special_3", "special_4", "special_5")
 CHARACTER_IDS = tuple(str(value) for value in range(10)) + ("blank",) + SPECIAL_CHARACTER_IDS
 TRANSPORT_MODES = ("flight", "custom", "none")

@@ -50,8 +50,11 @@ def test_framebuffer_and_eink_renderer_refresh_only_when_model_changes():
         "content": {"branding": "NEXT", "status": "READY", "destination_label": "DESTINATION", "destination": "ROME", "subtitle": None, "artwork": None, "date": "18 JUN 2027", "time": "16:30", "transportation": {"mode": "none"}},
     }
     assert renderer.render(model)
-    assert not renderer.render(model)
+    assert not renderer.render(dict(model, countdown=1))
     assert len(panel.frames) == 1
+    renderer.force_refresh()
+    assert renderer.render(model)
+    assert len(panel.frames) == 2
 
 
 class FakeWifiAdapter:
@@ -62,6 +65,22 @@ class FakeWifiAdapter:
     def start_connect(self, ssid, password):
         self.started.append((ssid, password))
         self.connected = True
+
+    def isconnected(self):
+        return self.connected
+
+
+class StoredWifiAdapter:
+    def __init__(self):
+        self.connected = False
+        self.started = []
+        self.ap_started = False
+
+    def start_connect(self, ssid, password):
+        self.started.append((ssid, password))
+
+    def start_ap(self):
+        self.ap_started = True
 
     def isconnected(self):
         return self.connected
@@ -81,6 +100,40 @@ def test_wifi_service_persists_redacted_status_and_connects_cooperatively(tmp_pa
     assert "password" not in service.status()
     assert adapter.started == [("Vacation", "secret")]
     assert service.status()["state"] == "connected"
+
+
+def test_wifi_service_reconnects_using_stored_credentials_after_restart(tmp_path):
+    from firmware.wifi_service import WifiCredentialsStore
+
+    store = WifiCredentialsStore(str(tmp_path / "wifi.json"))
+    store.save({"ssid": "Vacation", "password": "secret"})
+    adapter = StoredWifiAdapter()
+    service = WifiService(adapter, store, retry_ms=10)
+
+    assert service.status()["state"] == "connecting"
+    service.poll(0)
+
+    assert adapter.started == [("Vacation", "secret")]
+
+
+def test_wifi_service_enters_recovery_after_repeated_failed_connections(tmp_path):
+    from firmware.wifi_service import WifiCredentialsStore
+
+    store = WifiCredentialsStore(str(tmp_path / "wifi.json"))
+    store.save({"ssid": "Vacation", "password": "secret"})
+    adapter = StoredWifiAdapter()
+    service = WifiService(adapter, store, retry_ms=10, failure_threshold=2)
+
+    service.poll(0)
+    service.poll(10)
+    assert not adapter.ap_started
+    service.poll(20)
+    service.poll(30)
+
+    assert adapter.started == [("Vacation", "secret"), ("Vacation", "secret")]
+    assert adapter.ap_started
+    assert service.status()["state"] == "recovery"
+    assert service.status()["recovery_ap"]
 
 
 def test_wifi_service_starts_recovery_ap_without_credentials():
