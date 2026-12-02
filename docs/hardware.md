@@ -6,7 +6,7 @@
 |---|---:|---|
 | Elecrow CrowPanel ESP32-S3 5.79-inch E-Paper HMI | 1 | Sole controller; native 792 × 272 landscape, monochrome; exact revision to verify |
 | WatangTech MCP23017 I/O expander module | 1 | I²C, 16 GPIO |
-| 5 V 28BYJ-48 stepper motors | 3 | Verify motor labels and actual gearbox ratio |
+| 5 V 28BYJ-48 stepper motors | 3 | Nominal default is 2,048 half-steps per drum revolution; verify motor labels, step mode and actual ratio |
 | ULN2003 driver modules | 3 | Four inputs per motor |
 | A3144 digital Hall sensors | 3 | One per mechanism; open-collector output, verify exact sensor/module pinout |
 | Magnets | 3 | One detectable reference per drum |
@@ -74,4 +74,4 @@ Links are prior project references, not freshly verified in this packaging step.
 
 ## Not yet known
 
-Exact board revision; grayscale LUT; motor step mode and revolution counts; installed sticker sequences; Hall magnet geometry; supply sizing and noise; enclosure service access. The ESP32-S3, 8 MB flash/PSRAM, MicroPython runtime, I²C candidate pins, display controller/pin map, black-and-white refresh, and display orientation have now been verified on the received board.
+The nominal motor estimate is 4,096 half-steps per 28BYJ-48 output-shaft revolution divided by the external 32-tooth motor gear / 16-tooth drum gear speed increase, or 2,048 half-steps per drum revolution. This is only a starting value: the 28BYJ-48 gearbox ratio is approximate and the actual installed mechanism must be measured between Hall activation edges during bring-up. Exact board revision; grayscale LUT; motor step mode and revolution counts; installed sticker sequences; Hall magnet geometry; supply sizing and noise; enclosure service access remain open. The ESP32-S3, 8 MB flash/PSRAM, MicroPython runtime, I²C candidate pins, display controller/pin map, black-and-white refresh, and display orientation have now been verified on the received board.

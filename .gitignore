@@ -4,6 +4,7 @@ __pycache__/
 *.py[cod]
 .pytest_cache/
 .DS_Store
+.tmp/
 
 # Simulator output and local device-like state
 simulator/preview.html

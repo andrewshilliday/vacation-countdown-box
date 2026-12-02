@@ -103,7 +103,10 @@ class EinkRenderer:
         self._text(framebuffer, self.primary_font, content["destination"], 20, 139, True, 531, "destination")
         self._text(framebuffer, self.primary_font, content["subtitle"], 20, 170, True, 531, "subtitle")
         if content.get("artwork") and self.artwork_store:
-            artwork_data = self.artwork_store.load()
+            if hasattr(self.artwork_store, "load_for"):
+                artwork_data = self.artwork_store.load_for(content["artwork"])
+            else:
+                artwork_data = self.artwork_store.load()
             if artwork_data:
                 framebuffer.artwork(artwork_data, 570, 54)
         framebuffer.line(20, 191, 753, True)

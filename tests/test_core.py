@@ -13,7 +13,8 @@ from firmware.display import (
     fit_text,
     preview_changed,
 )
-from firmware.motion import FakeDrum, default_calibration, home_drum, reconcile_targets, target_steps
+from firmware.motion import DEFAULT_STEPS_PER_REVOLUTION, FakeDrum, default_calibration, home_drum, reconcile_targets, seed_character_positions, target_steps
+from firmware.storage import StorageError, validate_calibration
 from tools.preview import build_preview_html, svg_preview
 
 
@@ -116,6 +117,10 @@ def test_settings_have_prototype_defaults():
         validate_settings({"time_format": "iso"})
 
 
+def test_default_motor_revolution_estimate_uses_external_two_to_one_gearing():
+    assert default_calibration()["steps_per_revolution"] == DEFAULT_STEPS_PER_REVOLUTION == 2048
+
+
 def test_motion_homes_from_active_hall_region_and_releases_coils():
     drum = FakeDrum(steps_per_revolution=32, reference_step=8)
     drum.position = 8
@@ -157,6 +162,55 @@ def test_motion_targets_are_relative_to_configured_reference_character():
     assert target_steps(calibration, "5") == 2
     assert target_steps(calibration, "6") == 12
     assert target_steps(calibration, "4") == 152
+
+
+def test_calibrated_character_positions_override_nominal_spacing():
+    calibration = default_calibration()
+    calibration["steps_per_revolution"] = 160
+    calibration["character_positions"]["5"] = 37
+    calibration["character_positions"]["6"] = 51
+
+    assert target_steps(calibration, "5") == 37
+    assert target_steps(calibration, "6") == 51
+
+
+def test_first_calibrated_character_seeds_all_positions_from_home():
+    calibration = default_calibration()
+    calibration["steps_per_revolution"] = 160
+
+    seed_character_positions(calibration, "5", 37)
+
+    assert calibration["character_positions"]["5"] == 37
+    assert calibration["character_positions"]["6"] == 47
+    assert calibration["character_positions"]["4"] == 27
+
+
+def test_calibration_accepts_arbitrary_character_order():
+    calibration = default_calibration()
+    calibration["character_order"] = calibration["character_order"][::-1]
+    calibration["character_labels"]["special_1"] = "smiley-face"
+
+    normalized = validate_calibration({"drum_0": calibration})
+
+    assert normalized["drum_0"]["character_order"] == calibration["character_order"]
+    assert normalized["drum_0"]["character_labels"]["special_1"] == "smiley-face"
+
+
+def test_target_lookup_uses_configured_physical_order_when_positions_are_unset():
+    calibration = default_calibration()
+    calibration["steps_per_revolution"] = 160
+    calibration["character_order"] = calibration["character_order"][::-1]
+
+    assert target_steps(calibration, "0") == 100
+
+
+def test_calibration_requires_all_digits_and_blank():
+    calibration = default_calibration()
+    calibration["character_order"] = [character for character in calibration["character_order"] if character != "7"]
+    calibration["character_order"].append("special_5")
+
+    with pytest.raises(StorageError, match="each character exactly once"):
+        validate_calibration({"drum_0": calibration})
 
 
 def test_unchanged_target_does_not_request_motion():

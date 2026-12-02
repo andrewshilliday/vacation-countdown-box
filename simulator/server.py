@@ -12,10 +12,12 @@ if __package__ in (None, ""):
 
 from firmware.app import ApplicationController
 from firmware.application import ApplicationCoordinator
-from firmware.artwork import ArtworkError, ArtworkStore, pbm_to_svg
+from firmware.artwork import BUILTIN_ARTWORKS, ArtworkError, ArtworkStore, pbm_to_svg
 from firmware.config import ValidationError
+from firmware.motion import seed_character_positions
 from firmware.storage import ConfigurationStore, MaintenanceStore, StorageError, load_controller
 from firmware.wifi_service import WifiCredentialsStore, WifiService
+from simulator.epaper_preview import render_png
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -48,6 +50,64 @@ class ApiHandler(BaseHTTPRequestHandler):
     artwork_store = None
     network_service = None
     clock_override = None
+
+    @staticmethod
+    def _calibration_parts(path):
+        parts = path.strip("/").split("/")
+        if len(parts) != 5 or parts[:3] != ["api", "maintenance", "calibration"]:
+            return None, None
+        drum = parts[3]
+        action = parts[4]
+        if drum not in ("drum_0", "drum_1", "drum_2"):
+            return None, None
+        return drum, action
+
+    @classmethod
+    def _calibration_action(cls, drum, action, payload):
+        calibration = cls.maintenance["calibration"][drum]
+        session = cls.maintenance.setdefault("calibration_session", {}).setdefault(
+            drum, {"current_position": 0, "homed": False}
+        )
+        current = session["current_position"]
+        revolution = calibration.get("steps_per_revolution")
+        if action == "home":
+            session.update({"current_position": 0, "homed": True})
+        elif action == "step":
+            steps = payload.get("steps", 1)
+            if isinstance(steps, bool) or not isinstance(steps, int) or steps <= 0 or steps > 1000:
+                raise ValueError("steps must be between 1 and 1000")
+            if not revolution:
+                raise ValueError("enter measured steps per revolution first")
+            session["current_position"] = (current + steps) % revolution
+        elif action == "advance_flap":
+            if not revolution:
+                raise ValueError("enter measured steps per revolution first")
+            session["current_position"] = (current + int(round(revolution / 16.0))) % revolution
+        elif action == "advance_half_flap":
+            if not revolution:
+                raise ValueError("enter measured steps per revolution first")
+            session["current_position"] = (current + int(round(revolution / 32.0))) % revolution
+        elif action == "go":
+            character = payload.get("character")
+            position = calibration.get("character_positions", {}).get(character)
+            if not isinstance(position, int):
+                raise ValueError("that character has not been calibrated")
+            session["current_position"] = position
+        elif action == "set":
+            character = payload.get("character")
+            if character not in calibration.get("character_order", ()):
+                raise ValueError("invalid character")
+            positions = calibration.setdefault("character_positions", {})
+            first_position = not any(isinstance(value, int) for value in positions.values())
+            if first_position:
+                seed_character_positions(calibration, character, current)
+            else:
+                positions[character] = current
+            calibration["reference_character"] = character
+        else:
+            raise ValueError("unsupported calibration action")
+        cls.maintenance["last_action"] = "%s %s (simulated)" % (drum, action)
+        return cls.maintenance
 
     def _send(self, status, payload, content_type="application/json"):
         if isinstance(payload, bytes):
@@ -85,6 +145,11 @@ class ApiHandler(BaseHTTPRequestHandler):
         elif self.path == "/api/display":
             self.application.set_now(self.clock_override or current_local_now())
             self._send(200, {"display": self.controller.display_snapshot(), "target": list(self.controller._target)})
+        elif self.path.startswith("/api/epaper.png"):
+            self.application.set_now(self.clock_override or current_local_now())
+            self._send(200, render_png(self.controller.display_snapshot(), self.artwork_store), "image/png")
+        elif self.path == "/api/artwork/catalog":
+            self._send(200, {"artwork": list(BUILTIN_ARTWORKS)})
         elif self.path == "/api/artwork":
             self._send(200, {"artwork": self.artwork_store.descriptor() if self.artwork_store else None})
         elif self.path == "/api/artwork/preview":
@@ -116,6 +181,14 @@ class ApiHandler(BaseHTTPRequestHandler):
             self._send(404, {"error": "not found"})
 
     def do_POST(self):
+        drum, action = self._calibration_parts(self.path)
+        if drum:
+            try:
+                result = self._calibration_action(drum, action, self._read_json() if self.headers.get("Content-Length") else {})
+                self._send(200, result)
+            except (ValueError, KeyError, TypeError) as error:
+                self._send(400, {"error": str(error)})
+            return
         if self.path == "/api/artwork":
             try:
                 payload = self._read_json()
@@ -205,6 +278,10 @@ def create_server(controller, host="127.0.0.1", port=8000, store=None, maintenan
         "hardware_verified": False,
         "network": {"wifi": "simulated", "time": "local simulator clock", "mqtt": "not connected"},
         "calibration": maintenance_store.load()["calibration"],
+        "calibration_session": {
+            drum: {"current_position": 0, "homed": False}
+            for drum in ("drum_0", "drum_1", "drum_2")
+        },
         "last_action": None,
     }
     return ThreadingHTTPServer((host, port), ApiHandler)
@@ -213,7 +290,10 @@ def create_server(controller, host="127.0.0.1", port=8000, store=None, maintenan
 def main():
     store = ConfigurationStore(str(ROOT / "simulator" / "config.json"))
     maintenance_store = MaintenanceStore(str(ROOT / "simulator" / "maintenance.json"))
-    artwork_store = ArtworkStore(str(ROOT / "simulator" / "artwork.pbm"))
+    artwork_store = ArtworkStore(
+        str(ROOT / "simulator" / "artwork.pbm"),
+        str(ROOT / "assets" / "artwork"),
+    )
     network_service = WifiService(_SimulatedWifiAdapter(), WifiCredentialsStore(str(ROOT / "simulator" / "wifi.json")))
     controller = load_controller(store, current_local_now())
     application = ApplicationCoordinator(controller, store)

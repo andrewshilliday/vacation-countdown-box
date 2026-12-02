@@ -1,0 +1,78 @@
+[
+  {
+    "id": "tropical",
+    "label": "Tropical beach"
+  },
+  {
+    "id": "camping",
+    "label": "Camping"
+  },
+  {
+    "id": "paris",
+    "label": "Paris"
+  },
+  {
+    "id": "rome",
+    "label": "Rome"
+  },
+  {
+    "id": "london",
+    "label": "London"
+  },
+  {
+    "id": "tokyo",
+    "label": "Tokyo"
+  },
+  {
+    "id": "roadtrip",
+    "label": "Road trip"
+  },
+  {
+    "id": "malmo",
+    "label": "Malm\u00f6, Sweden"
+  },
+  {
+    "id": "nyc",
+    "label": "New York City"
+  },
+  {
+    "id": "skiing",
+    "label": "Skiing"
+  },
+  {
+    "id": "hiking",
+    "label": "Hiking"
+  },
+  {
+    "id": "cruise",
+    "label": "Cruise"
+  },
+  {
+    "id": "bicycling",
+    "label": "Bicycle touring"
+  },
+  {
+    "id": "amusement",
+    "label": "Amusement park"
+  },
+  {
+    "id": "yosemite",
+    "label": "Yosemite"
+  },
+  {
+    "id": "yellowstone",
+    "label": "Yellowstone"
+  },
+  {
+    "id": "grand-canyon",
+    "label": "Grand Canyon"
+  },
+  {
+    "id": "acadia",
+    "label": "Acadia"
+  },
+  {
+    "id": "zion",
+    "label": "Zion"
+  }
+]

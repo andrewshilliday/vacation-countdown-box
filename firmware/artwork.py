@@ -9,6 +9,29 @@ ARTWORK_WIDTH = 203
 ARTWORK_HEIGHT = 128
 MAX_ARTWORK_BYTES = 32768
 
+BUILTIN_ARTWORKS = (
+    {"id": "tropical", "label": "Tropical beach"},
+    {"id": "camping", "label": "Camping"},
+    {"id": "roadtrip", "label": "Road trip"},
+    {"id": "malmo", "label": "Malmö, Sweden"},
+    {"id": "nyc", "label": "New York City"},
+    {"id": "skiing", "label": "Skiing"},
+    {"id": "hiking", "label": "Hiking"},
+    {"id": "cruise", "label": "Cruise"},
+    {"id": "bicycling", "label": "Bicycle touring"},
+    {"id": "amusement", "label": "Amusement park"},
+    {"id": "yosemite", "label": "Yosemite"},
+    {"id": "yellowstone", "label": "Yellowstone"},
+    {"id": "grand-canyon", "label": "Grand Canyon"},
+    {"id": "acadia", "label": "Acadia"},
+    {"id": "zion", "label": "Zion"},
+    {"id": "paris", "label": "Paris"},
+    {"id": "rome", "label": "Rome"},
+    {"id": "london", "label": "London"},
+    {"id": "tokyo", "label": "Tokyo"},
+)
+_BUILTIN_IDS = frozenset(item["id"] for item in BUILTIN_ARTWORKS)
+
 
 class ArtworkError(ValueError):
     pass
@@ -17,8 +40,9 @@ class ArtworkError(ValueError):
 class ArtworkStore:
     """Store one bounded uploaded image separately from routine configuration."""
 
-    def __init__(self, path):
+    def __init__(self, path, builtin_dir=None):
         self.path = path
+        self.builtin_dir = builtin_dir
 
     def save(self, data):
         descriptor = validate_pbm(data)
@@ -40,8 +64,19 @@ class ArtworkStore:
         return descriptor
 
     def load(self):
+        return self._load_path(self.path)
+
+    def load_for(self, artwork):
+        if isinstance(artwork, dict) and artwork.get("kind") == "builtin":
+            identifier = artwork.get("id")
+            if self.builtin_dir is None or identifier not in _BUILTIN_IDS:
+                return None
+            return self._load_path(self.builtin_dir + "/" + identifier + ".pbm")
+        return self.load()
+
+    def _load_path(self, path):
         try:
-            with open(self.path, "rb") as handle:
+            with open(path, "rb") as handle:
                 data = handle.read()
         except OSError:
             return None

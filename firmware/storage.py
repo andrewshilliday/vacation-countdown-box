@@ -9,7 +9,7 @@ except ImportError:  # pragma: no cover - exercised by MicroPython instead
 
 from firmware.config import validate_settings, validate_vacation
 from firmware.config import CHARACTER_IDS
-from firmware.motion import default_calibration
+from firmware.motion import DEFAULT_STEPS_PER_REVOLUTION, default_calibration
 
 
 class StorageError(RuntimeError):
@@ -25,17 +25,35 @@ def validate_calibration(value):
         if not isinstance(calibration, dict):
             raise StorageError(drum + " calibration must be an object")
         order = calibration.get("character_order", list(CHARACTER_IDS))
-        if tuple(order) != CHARACTER_IDS:
+        if not isinstance(order, list) or len(order) != len(CHARACTER_IDS) or set(order) != set(CHARACTER_IDS):
             raise StorageError(drum + " character order must contain each character exactly once")
         reference = calibration.get("reference_character", "blank")
         if reference not in CHARACTER_IDS:
             raise StorageError(drum + " reference character is invalid")
-        revolution = calibration.get("steps_per_revolution")
+        revolution = calibration.get("steps_per_revolution", DEFAULT_STEPS_PER_REVOLUTION)
         if revolution is not None and (isinstance(revolution, bool) or not isinstance(revolution, int) or revolution <= 0):
             raise StorageError(drum + " steps_per_revolution must be a positive integer or null")
         offset = calibration.get("signed_offset_steps", 0)
         limit = calibration.get("homing_limit_steps", 8192)
         interval = calibration.get("step_interval_ms", 8)
+        positions = calibration.get("character_positions") or {character: None for character in CHARACTER_IDS}
+        if not isinstance(positions, dict) or set(positions) != set(CHARACTER_IDS):
+            raise StorageError(drum + " character positions must contain every character")
+        normalized_positions = {}
+        for character in CHARACTER_IDS:
+            position = positions[character]
+            if position is not None and (isinstance(position, bool) or not isinstance(position, int)):
+                raise StorageError(drum + " character positions must be integers or null")
+            normalized_positions[character] = position % revolution if position is not None and revolution else position
+        labels = calibration.get("character_labels") or {character: character for character in CHARACTER_IDS}
+        if not isinstance(labels, dict) or set(labels) != set(CHARACTER_IDS):
+            raise StorageError(drum + " character labels must contain every character")
+        normalized_labels = {}
+        for character in CHARACTER_IDS:
+            label = labels[character]
+            if not isinstance(label, str) or not label.strip() or len(label.strip()) > 32:
+                raise StorageError(drum + " character labels must be non-empty text of 32 characters or fewer")
+            normalized_labels[character] = label.strip()
         if isinstance(offset, bool) or not isinstance(offset, int):
             raise StorageError(drum + " signed_offset_steps must be an integer")
         if isinstance(limit, bool) or not isinstance(limit, int) or limit <= 0:
@@ -49,6 +67,8 @@ def validate_calibration(value):
             "steps_per_revolution": revolution,
             "homing_limit_steps": limit,
             "step_interval_ms": interval,
+            "character_positions": normalized_positions,
+            "character_labels": normalized_labels,
         }
     return normalized
 

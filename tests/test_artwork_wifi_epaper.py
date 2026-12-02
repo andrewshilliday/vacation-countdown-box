@@ -1,8 +1,15 @@
-from firmware.artwork import ARTWORK_HEIGHT, ARTWORK_WIDTH, ArtworkStore, pbm_pixels, pbm_to_svg, validate_pbm
+from io import BytesIO
+from pathlib import Path
+
+from PIL import Image
+
+from firmware.artwork import ARTWORK_HEIGHT, ARTWORK_WIDTH, BUILTIN_ARTWORKS, ArtworkStore, pbm_pixels, pbm_to_svg, validate_pbm
 from firmware.epaper import EinkRenderer, FrameBuffer
 from firmware.mqtt_transport import UmqttTransport
 from firmware.wifi_service import WifiService, validate_credentials
 from firmware.wifi_adapter import MicroPythonWifiAdapter
+from simulator.epaper_preview import render_png
+from firmware.display import compose_display
 
 
 def pbm():
@@ -22,6 +29,28 @@ def test_uploaded_artwork_is_bounded_and_decodes_to_black_white(tmp_path):
     store.save(data)
     assert store.descriptor()["width"] == 203
     assert store.load() == data
+
+
+def test_bundled_artwork_is_available_through_the_same_store():
+    root = Path(__file__).parents[1]
+    store = ArtworkStore(
+        str(root / "simulator" / "unused-artwork.pbm"),
+        str(root / "assets" / "artwork"),
+    )
+
+    assert {item["id"] for item in BUILTIN_ARTWORKS} == {
+        "tropical", "camping", "roadtrip", "malmo", "nyc", "skiing", "hiking",
+        "cruise", "bicycling", "amusement", "yosemite", "yellowstone", "grand-canyon",
+        "acadia", "zion", "paris", "rome", "london", "tokyo"
+    }
+    labels = {item["id"]: item["label"] for item in BUILTIN_ARTWORKS}
+    assert labels["camping"] == "Camping"
+    assert labels["malmo"] == "Malmö, Sweden"
+    data = store.load_for({"kind": "builtin", "id": "rome"})
+    assert validate_pbm(data)["width"] == 203
+    assert validate_pbm(store.load_for({"kind": "builtin", "id": "roadtrip"}))["height"] == 128
+    assert validate_pbm(store.load_for({"kind": "builtin", "id": "grand-canyon"}))["width"] == 203
+    assert validate_pbm(store.load_for({"kind": "builtin", "id": "zion"}))["height"] == 128
 
 
 class FakeFont:
@@ -55,6 +84,31 @@ def test_framebuffer_and_eink_renderer_refresh_only_when_model_changes():
     renderer.force_refresh()
     assert renderer.render(model)
     assert len(panel.frames) == 2
+
+
+def test_simulator_png_uses_authoritative_eink_renderer():
+    model = compose_display(
+        "scheduled",
+        {
+            "destination": "ROME",
+            "subtitle": "ITALY",
+            "departure_date": "2027-06-18",
+            "departure_time": "16:30",
+            "artwork": {"kind": "builtin", "id": "rome"},
+            "transportation": {"mode": "none"},
+        },
+        countdown=199,
+    )
+
+    root = Path(__file__).parents[1]
+    store = ArtworkStore(
+        str(root / "simulator" / "unused-artwork.pbm"),
+        str(root / "assets" / "artwork"),
+    )
+    png = render_png(model, store)
+
+    assert png.startswith(b"\x89PNG\r\n\x1a\n")
+    assert Image.open(BytesIO(png)).size == (792, 272)
 
 
 class FakeWifiAdapter:

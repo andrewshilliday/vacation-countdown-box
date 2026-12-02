@@ -12,7 +12,13 @@ from PIL import Image, ImageDraw, ImageFont
 
 
 MAGIC = b"VCF2"
-CHARACTERS = tuple(range(32, 127)) + (0x00B7, 0x2013, 0x2014, 0x2026)
+# Keep the normal ASCII set, then add the accented Latin characters most likely
+# to appear in destinations and subtitles. This avoids silently drawing '?' for
+# names such as Malmö while keeping the bitmap files small.
+CHARACTERS = tuple(range(32, 127)) + tuple(ord(character) for character in (
+    "àáâäãåæçèéêëìíîïñòóôöõøùúûüýÿ"
+    "ÀÁÂÄÃÅÆÇÈÉÊËÌÍÎÏÑÒÓÔÖÕØÙÚÛÜÝ"
+)) + (0x00B7, 0x2013, 0x2014, 0x2026)
 
 
 def signed_byte(value):

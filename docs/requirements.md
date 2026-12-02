@@ -104,9 +104,9 @@ See [display design](display-design.md) for visual specifications.
 
 | ID | Requirement |
 |---|---|
-| MNT-01 | Provide a collective homing/calibration operation, with per-drum reference character and signed fine-tuning offset settings. |
+| MNT-01 | Provide collective homing and a separate per-drum calibration workflow. Homing establishes the Hall reference; calibration records the visible character at measured positions relative to home, with nominal 1/16-revolution seeding and independent fine tuning. |
 | MNT-02 | Provide a way to measure steps between Hall activation edges and configure the revolution step count; no live Hall readout, threshold calibration or statistical analysis. |
-| MNT-03 | Test individual characters or cycle the installed sequence; restore current automatic presentation after tests. No independent calibration command or dedicated maintenance mode. |
+| MNT-03 | From Settings, provide per-drum calibration controls to home, advance, move to a recorded character, and record the currently visible character; restore current automatic presentation after maintenance. Do not create a persistent maintenance mode. |
 | MNT-04 | Provide serial USB diagnostic logging and basic web/MQTT fault reporting. No web log viewer or historical stats. |
 | MNT-05 | Support motor speed and animation tuning, E Ink diagnostic refresh and restart. |
 | SYS-01 | Persist vacation, artwork, device settings and calibration across restart; protect writes against interrupted updates. |
@@ -125,7 +125,7 @@ The following choices are practical prototype defaults and remain adjustable con
 
 - Use opaque IDs for the physical sticker sequence and active symbols; do not interpret their artwork in software.
 - Reject vacations requiring more than 999 displayed days. Never silently wrap or misrepresent a number.
-- Use sequential motor animation with a 200 ms start delay parameter. Keep motor speed, homing bound, steps per revolution, reference character and signed offset as editable per-drum calibration constants.
+- Use sequential motor animation with a 200 ms start delay parameter. Start with the nominal 2,048 half-step-per-drum-revolution estimate for the 28BYJ-48 plus 32:16 external gearing, then replace it with the measured value. Keep motor speed, homing bound, physical character order, and per-character positions editable through calibration.
 - Use black-and-white E Ink only for the prototype. Defer grayscale investigation.
 - Use Barlow Condensed for the Classic Departures display and IBM Plex Mono for flight and other structured travel information.
 - Use generous input-safety limits separate from display-fit limits. Measure text using the selected font, choose the largest available size that fits its approved region, and apply an ellipsis at the smallest size when necessary. Do not reject ordinary destination or travel text solely because of character count.
