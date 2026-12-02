@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Vacation Countdown</title>
+  <style>
+    body{font-family:system-ui,sans-serif;max-width:760px;margin:2rem auto;padding:0 1rem;color:#202020}
+    form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.75rem;margin:1rem 0}
+    label{display:grid;gap:.25rem;font-size:.9rem}input,select,button{font:inherit;padding:.5rem;min-height:44px;box-sizing:border-box}
+    button{cursor:pointer}.wide{grid-column:1/-1}.card{background:#f2f2f2;padding:1rem;border-radius:.5rem}
+    pre{white-space:pre-wrap;overflow:auto;word-break:break-word}.actions{display:flex;gap:.5rem;flex-wrap:wrap}.settings{margin-top:1rem}
+    @media(max-width:600px){body{margin:1rem auto;padding:0 .75rem}form{grid-template-columns:1fr}.wide{grid-column:auto}.actions button{flex:1 1 100%}.card{padding:.85rem}h1{font-size:1.7rem}}
+  </style>
+</head>
+<body>
+  <h1>Vacation Countdown</h1>
+  <p>Desktop simulator API. The device will use the same validated application state. <a href="/clock">View simulated clock face</a> · <a href="/settings">Settings</a>.</p>
+  <section class="card"><strong id="state">Loading…</strong><pre id="snapshot"></pre></section>
+  <form id="trip-form">
+    <label>Destination<input name="destination" value="Rome" required maxlength="20"></label>
+    <label>Subtitle<input name="subtitle" value="Italy" maxlength="24"></label>
+    <label>Departure date<input name="departure_date" type="date" value="2027-06-18" required></label>
+    <label>Departure time<input name="departure_time" type="time" value="16:30" required></label>
+    <label>Duration (days)<input name="duration_days" type="number" value="7" min="1" max="999" required></label>
+    <label>Transport<select name="mode"><option value="flight">Flight</option><option value="custom">Custom</option><option value="none">None</option></select></label>
+    <label>Origin<input name="origin" value="PHL" maxlength="3"></label>
+    <label>Destination airport<input name="airport" value="FCO" maxlength="3"></label>
+    <label>Flight number<input name="flight_number" value="AA 718" maxlength="10"></label>
+    <label class="wide">Destination artwork<input name="artwork_file" type="file" accept="image/*"><small>Upload an image; it will be converted to a bounded black-and-white 203 × 128 bitmap for the E Ink panel.</small></label>
+    <div class="wide actions"><button type="submit">Set next departure</button><button type="button" id="clear">Clear vacation</button><button type="button" id="refresh">Refresh display</button></div>
+  </form>
+  <script>
+    const snapshot = document.querySelector('#snapshot');
+    const state = document.querySelector('#state');
+    let currentArtwork=null; async function load(){const r=await fetch('/api/state'); const d=await r.json(); currentArtwork=d.vacation&&d.vacation.artwork; state.textContent=`${d.state} · target ${d.target.join('')}`; snapshot.textContent=JSON.stringify(d,null,2);}
+    async function encodeArtwork(file){const image=await new Promise((resolve,reject)=>{const value=new Image();value.onload=()=>resolve(value);value.onerror=reject;value.src=URL.createObjectURL(file);}); const canvas=document.createElement('canvas');canvas.width=203;canvas.height=128;const ctx=canvas.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,203,128);const scale=Math.min(203/image.width,128/image.height);const width=Math.round(image.width*scale),height=Math.round(image.height*scale);ctx.drawImage(image,Math.round((203-width)/2),Math.round((128-height)/2),width,height);const pixels=ctx.getImageData(0,0,203,128).data;const bytes=new Uint8Array(Math.ceil(203/8)*128);for(let y=0;y<128;y++)for(let x=0;x<203;x++){const i=(y*203+x)*4;const black=(0.299*pixels[i]+0.587*pixels[i+1]+0.114*pixels[i+2])<180;if(black)bytes[y*26+Math.floor(x/8)]|=1<<(7-(x%8));}const header=new TextEncoder().encode('P4\\n203 128\\n');const output=new Uint8Array(header.length+bytes.length);output.set(header);output.set(bytes,header.length);let text='';for(const byte of output)text+=String.fromCharCode(byte);return btoa(text);}
+    document.querySelector('#trip-form').addEventListener('submit', async e=>{e.preventDefault(); const f=new FormData(e.target); const mode=f.get('mode'); const transportation={mode}; if(mode==='flight'){transportation.origin=f.get('origin');transportation.destination=f.get('airport');transportation.flight_number=f.get('flight_number');} if(mode==='custom'){transportation.heading='INFO';transportation.text='Configured locally';} const file=f.get('artwork_file');let artwork=null;if(file&&file.size){const encoded=await encodeArtwork(file);const upload=await fetch('/api/artwork',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({data:encoded})});if(!upload.ok){alert((await upload.json()).error);return;}artwork=(await upload.json()).artwork;} const vacation={destination:f.get('destination'),subtitle:f.get('subtitle'),departure_date:f.get('departure_date'),departure_time:f.get('departure_time'),duration_days:Number(f.get('duration_days')),transportation};if(artwork||currentArtwork)vacation.artwork=artwork||currentArtwork; const r=await fetch('/api/vacation',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(vacation)}); if(!r.ok) alert((await r.json()).error); await load();});
+    document.querySelector('#clear').addEventListener('click',async()=>{await fetch('/api/vacation',{method:'DELETE'});await load();});
+    document.querySelector('#refresh').addEventListener('click',async()=>{await fetch('/api/actions/refresh_display',{method:'POST'});await load();});
+    load();
+  </script>
+</body>
+</html>

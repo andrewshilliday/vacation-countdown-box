@@ -1,0 +1,80 @@
+"""Forward-only mechanical planning and a small fake drum for desktop tests."""
+
+DEFAULT_STAGGER_MS = 200
+DEFAULT_HOMING_LIMIT_STEPS = 8192
+DEFAULT_MOTOR_STEP_INTERVAL_MS = 8
+
+
+def default_calibration():
+    """Return intentionally unmeasured calibration placeholders."""
+    return {
+        "character_order": [str(value) for value in range(10)] + ["blank", "special_1", "special_2", "special_3", "special_4", "special_5"],
+        "reference_character": "blank",
+        "signed_offset_steps": 0,
+        "steps_per_revolution": None,
+        "homing_limit_steps": DEFAULT_HOMING_LIMIT_STEPS,
+        "step_interval_ms": DEFAULT_MOTOR_STEP_INTERVAL_MS,
+    }
+
+
+def target_index(calibration, character):
+    try:
+        return calibration["character_order"].index(character)
+    except ValueError:
+        raise ValueError("character is not present in drum order")
+
+
+def target_steps(calibration, character):
+    revolution = calibration.get("steps_per_revolution")
+    if not isinstance(revolution, int) or revolution <= 0:
+        raise ValueError("steps_per_revolution must be measured before motion")
+    index = target_index(calibration, character)
+    offset = calibration.get("signed_offset_steps", 0)
+    return int(round((index * revolution) / 16.0 + offset)) % revolution
+
+
+def home_drum(drum, calibration):
+    limit = calibration.get("homing_limit_steps", DEFAULT_HOMING_LIMIT_STEPS)
+    steps = 0
+    try:
+        if drum.hall_active():
+            while drum.hall_active() and steps < limit:
+                drum.step_forward()
+                steps += 1
+        while not drum.hall_active() and steps < limit:
+            drum.step_forward()
+            steps += 1
+        if not drum.hall_active():
+            raise RuntimeError("Hall reference not found within homing limit")
+        return steps
+    finally:
+        drum.release()
+
+
+def reconcile_targets(current, desired):
+    """Return whether a collective home/restore operation is required."""
+    current = tuple(current) if current is not None else None
+    desired = tuple(desired)
+    return {"changed": current != desired, "home_all": current != desired, "target": desired}
+
+
+class FakeDrum:
+    def __init__(self, steps_per_revolution=160, reference_step=0, active_width=1):
+        self.steps_per_revolution = steps_per_revolution
+        self.reference_step = reference_step % steps_per_revolution
+        self.active_width = active_width
+        self.position = 0
+        self.steps_taken = 0
+        self.released = False
+
+    def hall_active(self):
+        distance = (self.position - self.reference_step) % self.steps_per_revolution
+        return distance < self.active_width
+
+    def step_forward(self):
+        self.position = (self.position + 1) % self.steps_per_revolution
+        self.steps_taken += 1
+        self.released = False
+
+    def release(self):
+        self.released = True

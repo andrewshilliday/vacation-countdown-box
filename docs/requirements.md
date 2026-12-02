@@ -119,10 +119,18 @@ See [display design](display-design.md) for visual specifications.
 
 Multiple vacations or history; separate daily update time; optional departure time; freeform graphical layout editor; password protection; battery-backed RTC and offline time reconstruction; live Hall state monitoring; sensor threshold characterization; historical stats/web logs; persistent manual/maintenance modes; countdown suspension; daily active-trip shuffle; individual calibration initiation; configuration export/import; factory reset; live flight tracking or calendar import. Prior suggestions for these are superseded.
 
-## 10. Remaining details (not approved defaults)
+## 10. Prototype decisions and deferred details
 
-- Exact sticker sequence and active symbol defaults; use opaque IDs, not glyph meanings.
-- Maximum horizon: reject dates requiring more than 999 displayed days is proposed, not yet explicitly accepted. Never silently wrap or misrepresent a number.
-- 200 ms stagger delay and initial motor speed: proposed, verify with hardware. Full revolution policy as in MOT-05.
-- Time zone implementation, ambiguous/nonexistent DST times, boot/recovery display, exact status phrases, icon pack and text size limits.
-- OTA packaging/recovery strategy, hardware pin verification, actual grayscale support. See design and hardware documents.
+The following choices are practical prototype defaults and remain adjustable configuration/constants rather than production commitments:
+
+- Use opaque IDs for the physical sticker sequence and active symbols; do not interpret their artwork in software.
+- Reject vacations requiring more than 999 displayed days. Never silently wrap or misrepresent a number.
+- Use sequential motor animation with a 200 ms start delay parameter. Keep motor speed, homing bound, steps per revolution, reference character and signed offset as editable per-drum calibration constants.
+- Use black-and-white E Ink only for the prototype. Defer grayscale investigation.
+- Use Barlow Condensed for the Classic Departures display and IBM Plex Mono for flight and other structured travel information.
+- Use bounded text fields and reject values that do not fit the approved layout; do not dynamically shrink primary text in the first renderer.
+- Support `America/New_York` only in the prototype. Keep the timezone behind a provider boundary so an open-source version can later add an IANA timezone database or additional supported zones. Implement New York daylight-saving rules in the initial MicroPython time provider.
+- Show a simple setup/recovery presentation when valid time is unavailable; do not compute or animate an unreliable countdown.
+- Defer OTA, grayscale, and advanced MQTT maintenance/artwork commands until the core appliance works. User-uploaded artwork is supported as a bounded 1-bit bitmap upload; exact device-side panel integration remains hardware-dependent.
+
+Exact hardware pin assignments, motor characteristics, installed sticker order, E Ink controller behavior and final timezone/DST handling remain hardware or commissioning details. See the hardware and display documents.

@@ -1,0 +1,185 @@
+from firmware.artwork import ARTWORK_HEIGHT, ARTWORK_WIDTH, ArtworkStore, pbm_pixels, pbm_to_svg, validate_pbm
+from firmware.epaper import EinkRenderer, FrameBuffer
+from firmware.mqtt_transport import UmqttTransport
+from firmware.wifi_service import WifiService, validate_credentials
+from firmware.wifi_adapter import MicroPythonWifiAdapter
+
+
+def pbm():
+    row_bytes = (ARTWORK_WIDTH + 7) // 8
+    payload = bytearray(row_bytes * ARTWORK_HEIGHT)
+    payload[0] = 0b10000000
+    return b"P4\n203 128\n" + bytes(payload)
+
+
+def test_uploaded_artwork_is_bounded_and_decodes_to_black_white(tmp_path):
+    data = pbm()
+    assert validate_pbm(data)["kind"] == "uploaded"
+    assert pbm_pixels(data)[0][0]
+    assert "<svg" in pbm_to_svg(data).decode("utf-8")
+
+    store = ArtworkStore(str(tmp_path / "artwork.pbm"))
+    store.save(data)
+    assert store.descriptor()["width"] == 203
+    assert store.load() == data
+
+
+class FakeFont:
+    def draw(self, framebuffer, text, x, baseline, black):
+        framebuffer.pixel(x, baseline - 1, black)
+
+
+class FakePanel:
+    def __init__(self):
+        self.frames = []
+
+    def update(self, data):
+        self.frames.append(data)
+
+
+def test_framebuffer_and_eink_renderer_refresh_only_when_model_changes():
+    framebuffer = FrameBuffer(8, 1)
+    framebuffer.clear()
+    framebuffer.pixel(0, 0)
+    assert framebuffer.data == bytearray([128])
+    panel = FakePanel()
+    renderer = EinkRenderer(panel, FakeFont(), FakeFont())
+    model = {
+        "width": 792,
+        "height": 272,
+        "content": {"branding": "NEXT", "status": "READY", "destination_label": "DESTINATION", "destination": "ROME", "subtitle": None, "artwork": None, "date": "18 JUN 2027", "time": "16:30", "transportation": {"mode": "none"}},
+    }
+    assert renderer.render(model)
+    assert not renderer.render(model)
+    assert len(panel.frames) == 1
+
+
+class FakeWifiAdapter:
+    def __init__(self):
+        self.connected = False
+        self.started = []
+
+    def start_connect(self, ssid, password):
+        self.started.append((ssid, password))
+        self.connected = True
+
+    def isconnected(self):
+        return self.connected
+
+
+def test_wifi_service_persists_redacted_status_and_connects_cooperatively(tmp_path):
+    assert validate_credentials({"ssid": "Vacation", "password": "secret"})["ssid"] == "Vacation"
+    adapter = FakeWifiAdapter()
+    from firmware.wifi_service import WifiCredentialsStore
+
+    service = WifiService(adapter, WifiCredentialsStore(str(tmp_path / "wifi.json")))
+    status = service.configure({"ssid": "Vacation", "password": "secret"})
+    service.poll(0)
+    service.poll(1)
+
+    assert status["ssid"] == "Vacation"
+    assert "password" not in service.status()
+    assert adapter.started == [("Vacation", "secret")]
+    assert service.status()["state"] == "connected"
+
+
+def test_wifi_service_starts_recovery_ap_without_credentials():
+    class RecoveryAdapter:
+        def __init__(self):
+            self.started = False
+
+        def start_ap(self):
+            self.started = True
+
+        def isconnected(self):
+            return False
+
+    adapter = RecoveryAdapter()
+    service = WifiService(adapter)
+    status = service.poll(0)
+    assert adapter.started
+    assert status["recovery_ap"]
+
+
+def test_micropython_wifi_adapter_uses_station_and_ap_interfaces():
+    class FakeWlan:
+        def __init__(self, interface):
+            self.interface = interface
+            self.active_state = False
+            self.connected = False
+            self.configured = None
+
+        def active(self, value=None):
+            if value is not None:
+                self.active_state = value
+            return self.active_state
+
+        def isconnected(self):
+            return self.connected
+
+        def connect(self, ssid, password):
+            self.configured = (ssid, password)
+            self.connected = True
+
+        def config(self, **kwargs):
+            self.configured = kwargs
+
+    class Network:
+        STA_IF = 0
+        AP_IF = 1
+        AUTH_OPEN = 0
+
+        def __init__(self):
+            self.instances = []
+
+        def WLAN(self, interface):
+            value = FakeWlan(interface)
+            self.instances.append(value)
+            return value
+
+    network = Network()
+    adapter = MicroPythonWifiAdapter(network)
+    adapter.start_connect("Vacation", "secret")
+    assert adapter.isconnected()
+    adapter.start_ap()
+    assert network.instances[1].configured["essid"] == "vacation-countdown-setup"
+
+
+def test_umqtt_transport_adapts_wire_types_and_non_blocking_poll():
+    class FakeMqttClient:
+        def __init__(self):
+            self.calls = []
+
+        def connect(self):
+            self.calls.append(("connect",))
+
+        def disconnect(self):
+            self.calls.append(("disconnect",))
+
+        def subscribe(self, topic):
+            self.calls.append(("subscribe", topic))
+
+        def publish(self, topic, payload, retain=False):
+            self.calls.append(("publish", topic, payload, retain))
+
+        def set_callback(self, handler):
+            self.calls.append(("callback", handler))
+
+        def check_msg(self):
+            self.calls.append(("check_msg",))
+            return "message"
+
+    client = FakeMqttClient()
+    transport = UmqttTransport(client=client)
+    handler = object()
+    transport.set_message_handler(handler)
+    transport.subscribe("vacation-countdown/state")
+    transport.publish("vacation-countdown/result", {"ok": True}, retain=True)
+
+    assert transport.poll(123) == "message"
+    assert client.calls == [
+        ("callback", handler),
+        ("subscribe", b"vacation-countdown/state"),
+        ("publish", b"vacation-countdown/result", b"{'ok': True}", True),
+        ("check_msg",),
+    ]

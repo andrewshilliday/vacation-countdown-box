@@ -1,0 +1,17 @@
+# Local development environments and caches
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.DS_Store
+
+# Simulator output and local device-like state
+simulator/preview.html
+simulator/config.json
+simulator/maintenance.json
+simulator/wifi.json
+simulator/artwork.pbm
+
+# Local editor and OS artifacts
+.idea/
+*.swp

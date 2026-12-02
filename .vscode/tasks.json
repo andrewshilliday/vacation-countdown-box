@@ -1,0 +1,35 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Run desktop tests",
+      "type": "shell",
+      "command": "${workspaceFolder}/.venv/bin/python",
+      "args": ["-m", "pytest", "-q"],
+      "group": "test",
+      "problemMatcher": []
+    },
+    {
+      "label": "List ESP serial ports",
+      "type": "shell",
+      "command": "${workspaceFolder}/.venv/bin/python",
+      "args": ["-m", "serial.tools.list_ports"],
+      "problemMatcher": []
+    },
+    {
+      "label": "Generate display preview",
+      "type": "shell",
+      "command": "${workspaceFolder}/.venv/bin/python",
+      "args": ["tools/preview.py"],
+      "problemMatcher": []
+    },
+    {
+      "label": "Run local dashboard",
+      "type": "shell",
+      "command": "${workspaceFolder}/.venv/bin/python",
+      "args": ["simulator/server.py"],
+      "isBackground": true,
+      "problemMatcher": []
+    }
+  ]
+}

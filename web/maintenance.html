@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Vacation Countdown — Settings</title>
+  <style>
+    body{font-family:system-ui,sans-serif;max-width:1000px;margin:2rem auto;padding:0 1rem;color:#202020}
+    a{color:#333}.notice{background:#fff4d6;border:1px solid #d6ae48;padding:1rem;border-radius:.5rem}
+    .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem}.card{border:1px solid #ccc;border-radius:.5rem;padding:1rem}.full{grid-column:1/-1}
+    form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.75rem}label{display:grid;gap:.25rem;margin:.25rem 0}label span{font-weight:600}small{color:#666;line-height:1.3}
+    input,select,button{font:inherit;padding:.45rem;min-height:44px;box-sizing:border-box}button{cursor:pointer}.actions{display:flex;gap:.5rem;flex-wrap:wrap}
+    .drum{border-top:1px solid #ddd;margin-top:1rem;padding-top:.5rem}.drum h3{margin-bottom:.25rem}pre{white-space:pre-wrap;overflow:auto;background:#f5f5f5;padding:.75rem}
+    @media(max-width:700px){body{margin:1rem auto;padding:0 .75rem}.grid,form{grid-template-columns:1fr}.full{grid-column:auto}.card{padding:.85rem}button{width:100%}}
+  </style>
+</head>
+<body>
+  <p><a href="/">← Vacation configuration</a> · <a href="/clock">Clock face</a></p>
+  <h1>Settings</h1>
+  <div class="notice"><strong>Simulator mode.</strong> Hardware actions are recorded locally.</div>
+  <div class="grid">
+    <section class="card"><h2>Device settings</h2><form id="settings-form"><label><span>Timezone</span><select name="timezone"><option value="America/New_York">New York (Eastern Time)</option></select></label><label><span>Animation</span><select name="style"><option value="sequential">Sequential</option><option value="staggered">Staggered</option><option value="simultaneous">Simultaneous</option></select></label><label><span>Stagger delay (ms)</span><input name="stagger_ms" type="number" min="0" max="10000" value="200"></label><div class="actions"><button type="submit">Save settings</button></div></form></section>
+    <section class="card"><h2>Wi-Fi setup</h2><form id="wifi-form"><label><span>Network name (SSID)</span><input name="ssid" maxlength="32" required></label><label><span>Password</span><input name="password" type="password" maxlength="63"></label><div class="actions"><button type="submit">Save and connect</button></div></form><pre id="wifi-status">Loading…</pre></section>
+    <section class="card full"><h2>Simulator clock</h2><p>Use a fixed local time to test lifecycle boundaries.</p><form id="clock-form"><label><span>Date/time</span><input name="value" type="datetime-local"></label><div class="actions"><button type="submit">Set simulator time</button><button type="button" id="live-clock">Use live time</button></div></form></section>
+    <section class="card"><h2>Device status</h2><pre id="status">Loading…</pre></section>
+    <section class="card"><h2>Actions</h2><p class="actions"><button data-action="home_all">Home all drums</button><button data-action="reconcile">Reconcile target</button><button data-action="test_display">Test display</button></p><pre id="action">No action requested.</pre></section>
+    <section class="card full"><h2>Drum calibration</h2><p>Each drum shows one digit of the three-digit countdown. Set these values after measuring the real mechanism; the simulator starts with safe placeholders.</p><form id="calibration"></form><button id="save">Save calibration</button><pre id="message"></pre></section>
+  </div>
+  <script>
+    let data; const form=document.querySelector('#calibration'); const names={drum_0:'Hundreds',drum_1:'Tens',drum_2:'Ones'}; const field=(label,name,v,description,type='number')=>`<label><span>${label}</span><small>${description}</small><input name="${name}" value="${v??''}" type="${type}"></label>`;
+    function render(){document.querySelector('#status').textContent=JSON.stringify({simulation:data.simulation,hardware_verified:data.hardware_verified,network:data.network},null,2);form.innerHTML=data.calibration?Object.entries(data.calibration).map(([drum,c])=>`<div class="drum"><h3>${names[drum]}</h3>${field('Reference character','reference_character',c.reference_character,'The character visible when this drum is at its Hall reference position.','text')}${field('Steps per revolution','steps_per_revolution',c.steps_per_revolution,'Measured motor steps for one complete drum revolution; leave blank until measured.')}${field('Alignment offset','signed_offset_steps',c.signed_offset_steps,'Small positive or negative correction, in motor steps, to align the printed characters.')}${field('Homing search limit','homing_limit_steps',c.homing_limit_steps,'Maximum steps allowed while searching for the Hall reference.')}${field('Step interval','step_interval_ms',c.step_interval_ms,'Delay between motor steps in milliseconds; lower values move faster.')}</div>`).join(''):'';document.querySelector('#action').textContent=data.last_action||'No action requested.';}
+    async function load(){data=await (await fetch('/api/maintenance')).json();const state=await (await fetch('/api/state')).json();document.querySelector('[name="timezone"]').value=state.settings.timezone;document.querySelector('[name="style"]').value=state.settings.animation.style;document.querySelector('[name="stagger_ms"]').value=state.settings.animation.stagger_ms;document.querySelector('#wifi-status').textContent=JSON.stringify(await (await fetch('/api/network')).json(),null,2);render();}
+    document.querySelector('#settings-form').addEventListener('submit',async e=>{e.preventDefault();const f=new FormData(e.target);const r=await fetch('/api/settings',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({timezone:f.get('timezone'),animation:{style:f.get('style'),stagger_ms:Number(f.get('stagger_ms'))}})});if(!r.ok)alert((await r.json()).error);await load();});
+    document.querySelector('#wifi-form').addEventListener('submit',async e=>{e.preventDefault();const f=new FormData(e.target);const r=await fetch('/api/network',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({ssid:f.get('ssid'),password:f.get('password')})});const result=await r.json();if(!r.ok)alert(result.error);document.querySelector('#wifi-status').textContent=JSON.stringify(result,null,2);});
+    document.querySelector('#clock-form').addEventListener('submit',async e=>{e.preventDefault();const value=e.target.value.value;await fetch('/api/simulator/clock',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({date:value.slice(0,10),time:value.slice(11,16)})});await load();});
+    document.querySelector('#live-clock').addEventListener('click',async()=>{await fetch('/api/simulator/clock',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({mode:'live'})});await load();});
+    document.querySelectorAll('[data-action]').forEach(b=>b.onclick=async()=>{data=await (await fetch('/api/maintenance/actions/'+b.dataset.action,{method:'POST'})).json();render();});
+    document.querySelector('#save').onclick=async()=>{const calibration=JSON.parse(JSON.stringify(data.calibration));for(const [drum,c] of Object.entries(calibration)){const node=[...form.querySelectorAll('.drum')].find(x=>x.querySelector('h3').textContent===names[drum]);if(!node)continue;for(const key of ['signed_offset_steps','steps_per_revolution','homing_limit_steps','step_interval_ms']){const input=node.querySelector(`[name="${key}"]`);c[key]=input.value===''?null:Number(input.value);}c.reference_character=node.querySelector('[name="reference_character"]').value;}const r=await fetch('/api/maintenance/calibration',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(calibration)});document.querySelector('#message').textContent=JSON.stringify(await r.json(),null,2);if(r.ok){data=await (await fetch('/api/maintenance')).json();render();}};
+    load();
+  </script>
+</body>
+</html>

@@ -1,0 +1,153 @@
+"""Transport-neutral MQTT/Home Assistant adapter.
+
+The actual MQTT client is intentionally supplied by the platform layer.  This
+keeps the application and its desktop tests independent of a broker library.
+"""
+
+try:
+    import ujson as json
+except ImportError:  # pragma: no cover - exercised by MicroPython instead
+    import json
+
+from firmware.mqtt_contract import (
+    ACTION_COMMAND_PREFIX,
+    AVAILABILITY_TOPIC,
+    DISCOVERY_PREFIX,
+    RESULT_TOPIC,
+    SETTINGS_COMMAND_TOPIC,
+    STATE_TOPIC,
+    TOPIC_PREFIX,
+    VACATION_COMMAND_TOPIC,
+)
+
+
+class MqttService:
+    """Adapt MQTT messages to the authoritative application controller.
+
+    ``transport`` needs only ``subscribe(topic)`` and ``publish(topic,
+    payload, retain=False)``.  A platform MQTT callback can call
+    :meth:`handle_message` directly.
+    """
+
+    def __init__(self, controller, transport):
+        self.controller = controller
+        self.transport = transport
+
+    def start(self):
+        for topic in (
+            VACATION_COMMAND_TOPIC,
+            SETTINGS_COMMAND_TOPIC,
+            ACTION_COMMAND_PREFIX + "+",
+        ):
+            self.transport.subscribe(topic)
+        self.publish_availability("online")
+        self.publish_discovery()
+        self.publish_state()
+
+    def stop(self):
+        self.publish_availability("offline")
+
+    def poll(self, now_ms=None):
+        """Service pending inbound MQTT data without blocking other adapters."""
+        if hasattr(self.transport, "poll"):
+            return self.transport.poll(now_ms)
+        return None
+
+    def publish_availability(self, status):
+        self.transport.publish(AVAILABILITY_TOPIC, status, retain=True)
+
+    def publish_state(self):
+        self.transport.publish(
+            STATE_TOPIC,
+            json.dumps(self.controller.snapshot()),
+            retain=True,
+        )
+
+    def publish_result(self, result):
+        self.transport.publish(RESULT_TOPIC, json.dumps(result), retain=False)
+
+    def handle_message(self, topic, payload):
+        """Process one decoded or wire-format MQTT message.
+
+        Invalid messages are reported on the result topic and do not change
+        controller state.  The returned value is useful to a platform callback
+        and to desktop tests.
+        """
+        try:
+            if isinstance(payload, bytes):
+                payload = payload.decode("utf-8")
+            command = json.loads(payload)
+            if topic == VACATION_COMMAND_TOPIC:
+                command = {"type": "set_vacation", "vacation": command}
+            elif topic == SETTINGS_COMMAND_TOPIC:
+                command = {"type": "set_settings", "settings": command}
+            elif topic.startswith(ACTION_COMMAND_PREFIX):
+                command = {"type": "action", "action": topic[len(ACTION_COMMAND_PREFIX):]}
+            else:
+                raise ValueError("unsupported topic")
+            snapshot = self.controller.apply_command(command)
+        except (TypeError, ValueError, UnicodeError) as error:
+            result = {"ok": False, "topic": topic, "error": str(error)}
+            self.publish_result(result)
+            return result
+
+        result = {"ok": True, "topic": topic}
+        self.publish_result(result)
+        self.publish_state()
+        return {"result": result, "state": snapshot}
+
+    def publish_discovery(self):
+        """Publish a small, stable set of Home Assistant entities."""
+        device = {
+            "identifiers": [TOPIC_PREFIX],
+            "name": "Vacation Countdown",
+            "manufacturer": "Prototype",
+            "model": "CrowPanel ESP32-S3",
+        }
+        entities = {
+            "countdown": {
+                "component": "sensor",
+                "name": "Days until departure",
+                "state_path": "days_until_departure",
+                "icon": "mdi:calendar-clock",
+                "unit": "d",
+            },
+            "state": {
+                "component": "sensor",
+                "name": "Vacation state",
+                "state_path": "state",
+                "icon": "mdi:airplane",
+            },
+            "destination": {
+                "component": "sensor",
+                "name": "Vacation destination",
+                "state_path": "vacation.destination",
+                "icon": "mdi:map-marker",
+            },
+            "refresh": {
+                "component": "button",
+                "name": "Refresh display",
+                "command_topic": ACTION_COMMAND_PREFIX + "refresh_display",
+                "payload_press": "{}",
+                "icon": "mdi:refresh",
+            },
+        }
+        for object_id, entity in entities.items():
+            component = entity.pop("component")
+            payload = {
+                "unique_id": TOPIC_PREFIX + "_" + object_id,
+                "name": entity.pop("name"),
+                "state_topic": STATE_TOPIC,
+                "availability_topic": AVAILABILITY_TOPIC,
+                "device": device,
+            }
+            if "state_path" in entity:
+                payload["value_template"] = "{{ value_json." + entity.pop("state_path") + " }}"
+            if "unit" in entity:
+                payload["unit_of_measurement"] = entity.pop("unit")
+            if "command_topic" in entity:
+                payload["command_topic"] = entity.pop("command_topic")
+                payload["payload_press"] = entity.pop("payload_press")
+            payload.update(entity)
+            topic = DISCOVERY_PREFIX + "/" + component + "/" + TOPIC_PREFIX + "/" + object_id + "/config"
+            self.transport.publish(topic, json.dumps(payload), retain=True)

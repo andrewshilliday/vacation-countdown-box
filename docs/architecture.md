@@ -25,7 +25,7 @@ One authoritative application controller owns desired state and applies validate
 
 | Module under firmware/ | Responsibility |
 |---|---|
-| `main.py` | Boot and service orchestration (future entry point) |
+| `main.py`, `runtime.py` | Boot scaffold and cooperative service orchestration |
 | `app.py` | Application state, command validation, reconciliation |
 | `countdown.py` | Pure lifecycle and local-calendar countdown rules |
 | `config.py`, `storage.py` | Schema, validation, versioned persistence |
@@ -37,7 +37,9 @@ One authoritative application controller owns desired state and applies validate
 | `mqtt_service.py` | MQTT transport, discovery, state and command routing |
 | `update.py` | Staged, validated application update and recovery |
 
-Names are suggestions. Avoid CPython-only libraries in firmware. Evaluate MicroPython native capabilities before choosing dependencies. Use cooperative scheduling (e.g. `asyncio` if suitable), bounded I/O and a single motion owner. Do not use independent threads writing the same expander registers.
+Names are suggestions. Avoid CPython-only libraries in firmware. Evaluate MicroPython native capabilities before choosing dependencies. Use cooperative scheduling (e.g. `asyncio` if suitable), bounded I/O and a single motion owner. The current `runtime.py` scaffold uses injected, non-blocking `poll()`/`start()`/`render()` adapters and does not assume `asyncio` is available. Do not use independent threads writing the same expander registers. See [processing-budget.md](processing-budget.md) for CPU, framebuffer and heap guidance.
+
+The current library boundary is recorded in [micropython-libraries.md](micropython-libraries.md): use native `framebuf`, `machine`, and `network` primitives behind adapters, and wrap `umqtt.simple` without making the portable application depend on it. The final panel driver and time synchronization adapter remain hardware- and timezone-dependent.
 
 ## State and lifecycle
 
@@ -50,7 +52,7 @@ System readiness and vacation state are separate. On boot, load configuration, i
 | Active | departure <= now < end | configured static special-character IDs |
 | Completed | now >= end | same presentation as unplanned |
 
-End is local departure date plus duration calendar days at departure local time, converted consistently to an instant. For scheduled state, compute difference of local dates, plus one when current local time is earlier than departure local time. Example: one day before departure, 16:29 vs 16:30 → 002 vs 001. Do not use fixed 86400-second intervals across DST. Propose a supported timezone list or compact transition rules, not a fixed UTC offset; confirm MicroPython-compatible approach and resolve ambiguous/nonexistent local times (suggest reject ambiguous departure input or define policy explicitly). No default duration. Use current valid time for state; not a decrementing persistent counter.
+End is local departure date plus duration calendar days at departure local time, converted consistently to an instant. For scheduled state, compute difference of local dates, plus one when current local time is earlier than departure local time. Example: one day before departure, 16:29 vs 16:30 → 002 vs 001. Do not use fixed 86400-second intervals across DST. The prototype supports `America/New_York` only; the platform time provider owns UTC synchronization and New York DST conversion. No default duration. Use current valid time for state; not a decrementing persistent counter.
 
 ## Data model (proposed, not a final API)
 
@@ -76,7 +78,7 @@ End is local departure date plus duration calendar days at departure local time,
 }
 ```
 
-`vacation: null` means explicitly unplanned. Custom mode uses `heading` and `text` in transportation. None has only `mode`. Example date, icons, special-character IDs, timezone and stagger delay are illustrative; not actual vacation or confirmed calibration. Store separate calibration for each drum: ordered 16 opaque character IDs (0–9, blank, special_1–5), reference ID, signed step offset, measured steps/rev, speed parameters. Persist credentials separately and never return them in public API/MQTT state. Store artwork as bounded local binary assets; do not put large blobs in routine state. Use staged/validated writes and a recoverable last valid configuration; verify filesystem rename semantics on target. Only save when changed; do not write per motor step.
+`vacation: null` means explicitly unplanned. Custom mode uses `heading` and `text` in transportation. None has only `mode`. Example date, icons, special-character IDs, timezone and stagger delay are illustrative; not actual vacation or confirmed calibration. Store separate calibration for each drum: ordered 16 opaque character IDs (0–9, blank, special_1–5), reference ID, signed step offset, measured steps/rev, homing bound and speed parameters. Until the motors are available, use clearly named placeholder constants and fake hardware tests; do not invent measured values. The first motion implementation is sequential with a configurable 200 ms start delay. Persist credentials separately and never return them in public API/MQTT state. Store artwork as bounded local binary assets; do not put large blobs in routine state. Use staged/validated writes and a recoverable last valid configuration; verify filesystem rename semantics on target. Only save when changed; do not write per motor step.
 
 ## Motion strategy
 
@@ -86,27 +88,28 @@ During maintenance, the action temporarily owns hardware; regular desired target
 
 ## E Ink and preview
 
-Use the approved fixed layout and common display model. Prefer device-side rendering of final pixels with bundled bitmap fonts and icon assets, or a hybrid where the browser preprocesses uploaded artwork and the device renders all dynamic text/status. A browser-only renderer cannot meet autonomous lifecycle updates. Evaluate MicroPython framebuffer operations and RAM on real board, supported fonts, text fit, and exact palette mapping. Serve final raster preview or a shared deterministic renderer for preview fidelity. Native 1 bpp: 26,928 bytes; 2 bpp: 53,856 bytes (before any driver buffers/planes). Verify panel refresh, dual controller mapping and grayscale waveforms physically. Do not refresh merely because a web page is visited. Use EPD busy timeout and basic fault reporting.
+Use the approved fixed layout and common display model. The prototype now has a device-side 1-bit framebuffer/rendering boundary with injected bitmap-font adapters for Barlow Condensed and IBM Plex Mono, plus built-in or bounded uploaded artwork. The browser preview should use the same display model and palette. A browser-only renderer cannot meet autonomous lifecycle updates. Reject text that exceeds its defined region rather than shrinking primary text dynamically. Native 1 bpp: 26,928 bytes before driver buffers. Uploaded artwork is converted to a 203 × 128 PBM bitmap before storage; the browser and MicroPython renderer share that bounded format. Defer grayscale. Verify panel refresh, dual-controller mapping and orientation physically. Do not refresh merely because a web page is visited. Use EPD busy timeout and basic fault reporting.
 
 ## Web and MQTT contracts (draft)
 
 HTTP endpoints (proposed): `GET /api/state`, `GET /api/vacation`, `PUT /api/vacation` (atomic), `DELETE /api/vacation`, `GET/PUT /api/settings`, `GET/PUT /api/calibration`, `GET /api/preview`, `POST /api/artwork`, `POST /api/actions/<action>`, `POST /api/update` (conditional). Do not expose Wi-Fi or broker passwords on reads; write-only configuration. Validate lengths, types, allowed IDs and content size; no arbitrary file paths. Return validation errors and job/status IDs for long actions. Web static assets packaged locally, not CDNs. Recovery AP serves network setup.
 
-MQTT prefix `vacation-countdown/`; proposed topics:
+MQTT prefix `vacation-countdown/`; the prototype adapter currently implements the core topics below:
 
 | Topic suffix | Direction | Semantics |
 |---|---|---|
-| `availability` | publish | retained online/offline, LWT |
-| `state` | publish | retained authoritative application snapshot |
-| `state/<field>` | publish | field values for HA discovery as needed |
-| `command/vacation` | subscribe | whole vacation JSON, atomic |
+| `state` | publish | retained JSON snapshot from the authoritative controller |
+| `availability` | publish | retained `online`/`offline` status |
+| `command/vacation` | subscribe | atomic whole-vacation JSON update |
+| `command/settings` | subscribe | validated settings JSON update |
+| `command/action/<name>` | subscribe | supported action request |
+| `result` | publish | command success or validation error |
 | `command/<field>` | subscribe | validated edits; define how incomplete required fields are staged |
-| `command/action/<name>` | subscribe | non-retained action request; reject/avoid stale replay |
-| `command/artwork` | subscribe | bounded programmatic artwork transfer; contract TBD |
+| `command/artwork` | subscribe | bounded PBM artwork transfer; richer HA artwork controls remain deferred |
 | `event/<name>` | publish | non-retained lifecycle/animation/fault events |
 | `result` | publish | command result, correlation ID if applicable |
 
-Use stable HA unique IDs and discovery topics under `homeassistant/`; group under one device. Discover appropriate sensor, binary_sensor, text, select, number, button and date/time entities where supported by the current HA MQTT API. Validate capability details before implementation. Required fields saved together through web and full JSON MQTT command; individual HA edits must not accidentally activate half-configured trips. Expose calibration/maintenance, artwork and app configuration programmatically, not secrets. Retained commands, reconnect behavior and duplicate delivery require explicit handling (avoid relying on a client feature before verifying it). Broker loss doesn't block operation. No log history or manual mode entities.
+Use stable HA unique IDs and discovery topics under `homeassistant/`; group under one device. The prototype exposes countdown, lifecycle state, destination and a refresh button. Add binary_sensor, text, select, number and date/time entities only after validating the current HA MQTT API and the device configuration UI. Required fields saved together through web and full JSON MQTT command; individual HA edits must not accidentally activate half-configured trips. Expose calibration/maintenance, artwork and app configuration programmatically, not secrets. Retained commands, reconnect behavior and duplicate delivery require explicit handling (avoid relying on a client feature before verifying it). Broker loss doesn't block operation. No log history or manual mode entities.
 
 ## OTA and security
 
@@ -114,8 +117,8 @@ Local network only, no app authentication by user decision. Anyone able to acces
 
 ## Desktop simulation
 
-Use fake clock, fake Hall sensors and stepper/drum positions, fake panel framebuffer, in-memory config and MQTT fake. Model Hall active window in simulation only; real hardware uses edge, not field calibration. Simulator UI can be served on desktop with same display model. Test lifecycle boundaries, motion and faults without hardware. No simulation implementation included in this starter; first build pure tests and narrow adapters.
+Use fake clock, fake Hall sensors and stepper/drum positions, fake panel framebuffer, in-memory config and MQTT fake. Model Hall active window in simulation only; real hardware uses edge, not field calibration. Simulator UI can be served on desktop with same display model. Test lifecycle boundaries, motion and faults without hardware. Desktop tests now exercise the runtime's narrow adapter boundary; board-specific adapters remain intentionally absent.
 
-## Open decisions to review first
+## Deferred decisions and assumptions
 
-Exact board revision/pins, MicroPython boot and EPD driver feasibility; actual gear ratio/current draw/step timing; mapping and full rotation policy; timezone/DST policy and >999-day validation; active symbol defaults and exact no-trip copy; recovery presentation; MQTT individual edit staging; OTA trust and package strategy. See hardware and requirements. No hardware results have been claimed.
+Exact board revision/pins, MicroPython boot and EPD driver feasibility, actual motor characteristics/current draw/step timing, installed mapping, and final timezone/DST behavior remain unverified. Prototype defaults are sequential motion, editable calibration constants, black-and-white rendering, bounded text validation, and Home Assistant integration through the same authoritative application state as the local interface. No hardware results have been claimed.

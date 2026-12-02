@@ -26,6 +26,8 @@ python -m pytest -q
 
 Choose `.venv/bin/python` in VS Code (Python: Select Interpreter). The tasks `Run starter checks` and `List ESP serial ports` are available from Terminal → Run Task. Listing ports does not flash or actuate the device. No hardware deployment task is provided yet.
 
+For one-click simulator use, open Run and Debug (`⇧⌘D` on macOS), choose `Run simulator dashboard`, and press the green play button. VS Code will start the local server and open the dashboard in a browser. Choose `Generate display preview` to regenerate the static SVG preview. The equivalent commands and simulator URLs are in [simulator/README.md](simulator/README.md).
+
 If Git is not initialized, run `git init`. Review `git status` before committing. This archive deliberately contains neither `.git` nor `.venv`; it can be extracted into an existing checkout without replacing those directories. Review any existing same-named files before extracting.
 
 ## First Codex prompt
@@ -34,4 +36,8 @@ If Git is not initialized, run `git init`. Review `git status` before committing
 
 ## Repository status
 
-Documentation-first scaffold. No working MicroPython application, web server, device driver or simulator is included yet. The SVGs are visual specifications, not a live display renderer. The initial pytest checks validate the starter assets only.
+The repository contains the portable application rules, desktop simulator,
+mobile-oriented settings UI, E Ink display boundary, Wi-Fi/MQTT adapters and
+desktop tests. Physical CrowPanel, E Ink panel-driver, motor, Hall-sensor and
+pin assignments remain hardware bring-up work. Simulator runtime state and
+uploaded credentials/artwork are intentionally excluded by `.gitignore`.

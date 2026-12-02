@@ -1,0 +1,148 @@
+"""Small, recoverable configuration storage for desktop and MicroPython."""
+
+import os
+
+try:
+    import ujson as json
+except ImportError:  # pragma: no cover - exercised by MicroPython instead
+    import json
+
+from firmware.config import validate_settings, validate_vacation
+from firmware.config import CHARACTER_IDS
+from firmware.motion import default_calibration
+
+
+class StorageError(RuntimeError):
+    pass
+
+
+def validate_calibration(value):
+    if not isinstance(value, dict):
+        raise StorageError("calibration must be an object")
+    normalized = {}
+    for drum in ("drum_0", "drum_1", "drum_2"):
+        calibration = value.get(drum, default_calibration())
+        if not isinstance(calibration, dict):
+            raise StorageError(drum + " calibration must be an object")
+        order = calibration.get("character_order", list(CHARACTER_IDS))
+        if tuple(order) != CHARACTER_IDS:
+            raise StorageError(drum + " character order must contain each character exactly once")
+        reference = calibration.get("reference_character", "blank")
+        if reference not in CHARACTER_IDS:
+            raise StorageError(drum + " reference character is invalid")
+        revolution = calibration.get("steps_per_revolution")
+        if revolution is not None and (isinstance(revolution, bool) or not isinstance(revolution, int) or revolution <= 0):
+            raise StorageError(drum + " steps_per_revolution must be a positive integer or null")
+        offset = calibration.get("signed_offset_steps", 0)
+        limit = calibration.get("homing_limit_steps", 8192)
+        interval = calibration.get("step_interval_ms", 8)
+        if isinstance(offset, bool) or not isinstance(offset, int):
+            raise StorageError(drum + " signed_offset_steps must be an integer")
+        if isinstance(limit, bool) or not isinstance(limit, int) or limit <= 0:
+            raise StorageError(drum + " homing_limit_steps must be positive")
+        if isinstance(interval, bool) or not isinstance(interval, int) or interval <= 0:
+            raise StorageError(drum + " step_interval_ms must be positive")
+        normalized[drum] = {
+            "character_order": list(order),
+            "reference_character": reference,
+            "signed_offset_steps": offset,
+            "steps_per_revolution": revolution,
+            "homing_limit_steps": limit,
+            "step_interval_ms": interval,
+        }
+    return normalized
+
+
+class ConfigurationStore:
+    """Persist only validated application configuration, never credentials."""
+
+    VERSION = 1
+
+    def __init__(self, path):
+        self.path = path
+        self.temp_path = path + ".tmp"
+
+    def load(self):
+        try:
+            with open(self.path, "r") as handle:
+                value = json.loads(handle.read())
+        except OSError:
+            return {"vacation": None, "settings": validate_settings({})}
+        except (TypeError, ValueError) as error:
+            raise StorageError("configuration is unreadable: " + str(error))
+
+        if not isinstance(value, dict) or value.get("version") != self.VERSION:
+            raise StorageError("unsupported configuration version")
+        try:
+            return {
+                "vacation": validate_vacation(value.get("vacation")),
+                "settings": validate_settings(value.get("settings")),
+            }
+        except (TypeError, ValueError) as error:
+            raise StorageError("configuration is invalid: " + str(error))
+
+    def save(self, vacation, settings):
+        normalized = {
+            "version": self.VERSION,
+            "vacation": validate_vacation(vacation),
+            "settings": validate_settings(settings),
+        }
+        try:
+            with open(self.temp_path, "w") as handle:
+                handle.write(json.dumps(normalized))
+            if hasattr(os, "replace"):
+                os.replace(self.temp_path, self.path)
+            else:  # MicroPython ports commonly expose rename rather than replace.
+                try:
+                    os.remove(self.path)
+                except OSError:
+                    pass
+                os.rename(self.temp_path, self.path)
+        except OSError as error:
+            raise StorageError("configuration could not be saved: " + str(error))
+        return {"vacation": normalized["vacation"], "settings": normalized["settings"]}
+
+
+def load_controller(store, now):
+    """Create a controller from storage, keeping validation in one path."""
+    from firmware.app import ApplicationController
+
+    value = store.load()
+    return ApplicationController(now, value["vacation"], value["settings"])
+
+
+class MaintenanceStore:
+    VERSION = 1
+
+    def __init__(self, path):
+        self.path = path
+        self.temp_path = path + ".tmp"
+
+    def load(self):
+        try:
+            with open(self.path, "r") as handle:
+                value = json.loads(handle.read())
+        except OSError:
+            return {"calibration": validate_calibration({})}
+        except (TypeError, ValueError) as error:
+            raise StorageError("maintenance data is unreadable: " + str(error))
+        if not isinstance(value, dict) or value.get("version") != self.VERSION:
+            raise StorageError("unsupported maintenance data version")
+        return {"calibration": validate_calibration(value.get("calibration"))}
+
+    def save_calibration(self, calibration):
+        normalized = {"version": self.VERSION, "calibration": validate_calibration(calibration)}
+        try:
+            with open(self.temp_path, "w") as handle:
+                handle.write(json.dumps(normalized))
+            if hasattr(os, "replace"):
+                os.replace(self.temp_path, self.path)
+            else:
+                try:
+                    os.remove(self.path)
+                except OSError:
+                    pass
+                os.rename(self.temp_path, self.path)
+        except OSError as error:
+            raise StorageError("maintenance data could not be saved: " + str(error))
+        return {"calibration": normalized["calibration"]}

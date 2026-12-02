@@ -1,3 +1,3 @@
 # Web interface
 
-Reserved for locally hosted HTML, CSS and JavaScript. Approved fixed template references are in docs/assets. No external CDN, login or freeform layout editor. Implement after review; no working UI yet.
+The prototype dashboard is in `index.html`. It uses the local API, has no external CDN or login, and intentionally exposes only the single-vacation configuration and basic actions. The device implementation will serve the same style of local UI after the MicroPython HTTP adapter is added.

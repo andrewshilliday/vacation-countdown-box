@@ -1,3 +1,7 @@
 # Firmware
 
-Reserved for MicroPython application and hardware adapters. Do not create a deployable main.py or install a firmware image until the design review and first implementation scope are approved. See docs/architecture.md and docs/hardware.md.
+The portable application and the cooperative MicroPython runtime scaffold live
+here. `main.py` is deliberately not deployable yet: it refuses to start until
+the exact CrowPanel revision, pins, E Ink driver and motor wiring have been
+verified. See `docs/architecture.md`, `docs/hardware.md` and
+`docs/processing-budget.md`.

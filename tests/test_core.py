@@ -1,0 +1,244 @@
+import pytest
+
+from firmware.config import ValidationError, validate_settings, validate_vacation
+from firmware.app import ApplicationController
+from firmware.countdown import ACTIVE, COMPLETED, SCHEDULED, evaluate, target_for, lifecycle, days_until_departure
+from firmware.display import (
+    DATA_FONT,
+    DISPLAY_HEIGHT,
+    DISPLAY_WIDTH,
+    PRIMARY_FONT,
+    DisplayValidationError,
+    compose_display,
+    display_model,
+    preview_changed,
+)
+from firmware.motion import FakeDrum, default_calibration, home_drum, reconcile_targets, target_steps
+from tools.preview import build_preview_html, svg_preview
+
+
+def vacation(**overrides):
+    value = {
+        "destination": "Rome",
+        "departure_date": "2027-06-18",
+        "departure_time": "16:30",
+        "duration_days": 7,
+    }
+    value.update(overrides)
+    return value
+
+
+def now(date, time):
+    return {"date": date, "time": time}
+
+
+def test_countdown_changes_at_departure_time_with_leading_zeroes():
+    trip = vacation()
+    assert days_until_departure(trip, now("2027-06-17", "16:29")) == 2
+    assert target_for(trip, now("2027-06-17", "16:29")) == ("0", "0", "2")
+    assert days_until_departure(trip, now("2027-06-17", "16:30")) == 1
+    assert target_for(trip, now("2027-06-17", "16:30")) == ("0", "0", "1")
+
+
+def test_evaluate_returns_one_consistent_snapshot():
+    snapshot = evaluate(vacation(), now("2027-06-17", "16:29"))
+    assert snapshot == {
+        "state": SCHEDULED,
+        "days_until_departure": 2,
+        "target": ("0", "0", "2"),
+    }
+
+
+def test_unplanned_snapshot_has_blank_target():
+    assert evaluate(None, now("2027-06-17", "16:29")) == {
+        "state": "unplanned",
+        "days_until_departure": None,
+        "target": ("blank", "blank", "blank"),
+    }
+
+
+def test_now_values_are_validated_like_departure_values():
+    with pytest.raises(ValueError):
+        lifecycle(vacation(), now("2027-02-29", "16:30"))
+
+
+def test_prototype_supports_new_york_timezone_only():
+    assert validate_settings({"timezone": "America/New_York"})["timezone"] == "America/New_York"
+    with pytest.raises(ValidationError, match="only America/New_York"):
+        validate_settings({"timezone": "Europe/London"})
+
+
+def test_lifecycle_boundaries_and_duration():
+    trip = vacation()
+    assert lifecycle(trip, now("2027-06-18", "16:29")) == SCHEDULED
+    assert lifecycle(trip, now("2027-06-18", "16:30")) == ACTIVE
+    assert lifecycle(trip, now("2027-06-25", "16:29")) == ACTIVE
+    assert lifecycle(trip, now("2027-06-25", "16:30")) == COMPLETED
+    assert target_for(trip, now("2027-06-25", "16:30")) == ("blank", "blank", "blank")
+
+
+def test_leap_day_is_counted_by_calendar_date():
+    trip = vacation(departure_date="2028-02-29")
+    assert days_until_departure(trip, now("2028-02-28", "16:30")) == 1
+
+
+def test_active_characters_are_opaque_positions():
+    trip = vacation(active_characters=["special_5", "special_1", "special_3"])
+    assert target_for(trip, now("2027-06-18", "16:30")) == ("special_5", "special_1", "special_3")
+
+
+def test_validation_rejects_invalid_required_data_and_horizon():
+    with pytest.raises(ValidationError):
+        validate_vacation(vacation(destination=""))
+    with pytest.raises(ValidationError):
+        validate_vacation(vacation(duration_days=0))
+    with pytest.raises(ValidationError):
+        validate_vacation(vacation(destination="A" * 21))
+    with pytest.raises(ValidationError):
+        validate_vacation(vacation(departure_date="2027-02-29"))
+
+
+def test_artwork_descriptor_is_validated_separately_from_binary_asset():
+    value = validate_vacation(vacation(artwork={"kind": "uploaded", "format": "pbm", "width": 203, "height": 128}))
+    assert value["artwork"]["kind"] == "uploaded"
+    with pytest.raises(ValidationError):
+        validate_vacation(vacation(artwork={"kind": "uploaded", "format": "png", "width": 203, "height": 128}))
+
+
+def test_settings_have_prototype_defaults():
+    assert validate_settings({}) == {
+        "timezone": "America/New_York",
+        "animation": {"style": "sequential", "stagger_ms": 200},
+    }
+
+
+def test_motion_homes_from_active_hall_region_and_releases_coils():
+    drum = FakeDrum(steps_per_revolution=32, reference_step=8)
+    drum.position = 8
+    calibration = default_calibration()
+    calibration["homing_limit_steps"] = 40
+    assert home_drum(drum, calibration) == 32
+    assert drum.hall_active()
+    assert drum.released
+
+
+def test_motion_has_bounded_failure_and_parameterized_mapping():
+    drum = FakeDrum(steps_per_revolution=32, reference_step=8, active_width=0)
+    calibration = default_calibration()
+    calibration["homing_limit_steps"] = 5
+    with pytest.raises(RuntimeError):
+        home_drum(drum, calibration)
+    assert drum.released
+    calibration["steps_per_revolution"] = 160
+    assert target_steps(calibration, "special_1") == 110
+
+
+def test_unchanged_target_does_not_request_motion():
+    assert reconcile_targets(("0", "0", "7"), ("0", "0", "7")) == {
+        "changed": False,
+        "home_all": False,
+        "target": ("0", "0", "7"),
+    }
+
+
+def test_display_model_is_fixed_black_and_white_with_selected_fonts():
+    model = display_model(SCHEDULED, vacation(), "007")
+    assert (model["width"], model["height"]) == (DISPLAY_WIDTH, DISPLAY_HEIGHT)
+    assert model["palette"] == ("black", "white")
+    assert model["primary_font"] == PRIMARY_FONT
+    assert model["data_font"] == DATA_FONT
+
+
+def test_flight_layout_formats_date_route_and_status():
+    trip = vacation(
+        transportation={"mode": "flight", "origin": "PHL", "destination": "FCO", "flight_number": "AA 718"}
+    )
+    model = compose_display(SCHEDULED, trip, "007")
+    assert model["content"]["date"] == "18 JUN 2027"
+    assert model["content"]["transportation"] == {
+        "mode": "flight",
+        "route": "PHL–FCO",
+        "flight_number": "AA 718",
+    }
+    assert model["content"]["status"] == "DEPARTURE SOON"
+
+
+def test_custom_and_none_layouts_use_their_approved_regions():
+    custom = vacation(transportation={"mode": "custom", "heading": "TRAIN", "text": "Roma Termini"})
+    custom_model = compose_display(SCHEDULED, custom, "020")
+    assert custom_model["content"]["transportation"] == {
+        "mode": "custom",
+        "heading": "TRAIN",
+        "text": "Roma Termini",
+    }
+    none_model = compose_display("unplanned")
+    assert none_model["content"]["transportation"] == {"mode": "none"}
+    assert none_model["content"]["status"] == "TIME TO PLAN"
+
+
+def test_active_status_override_and_preview_change():
+    trip = vacation(status_override="READY TO GO", active_characters=["special_1", "special_2", "special_3"])
+    first = compose_display(ACTIVE, trip)
+    second = compose_display(ACTIVE, dict(trip, subtitle="Italy"))
+    assert first["content"]["status"] == "READY TO GO"
+    assert preview_changed(first, second)
+    assert not preview_changed(first, first)
+
+
+def test_unplanned_state_ignores_status_override():
+    trip = vacation(status_override="CUSTOM STATUS")
+    assert compose_display("unplanned", trip)["content"]["status"] == "TIME TO PLAN"
+
+
+def test_display_rejects_text_that_exceeds_region_budget():
+    with pytest.raises(DisplayValidationError):
+        compose_display(SCHEDULED, vacation(destination="A" * 21), "007")
+
+
+def test_application_controller_is_authoritative_for_vacation_and_motion():
+    controller = ApplicationController(now("2027-06-17", "16:29"))
+    assert controller.snapshot()["target"] == ["blank", "blank", "blank"]
+    controller.set_vacation(vacation())
+    snapshot = controller.snapshot()
+    assert snapshot["state"] == SCHEDULED
+    assert snapshot["target"] == ["0", "0", "2"]
+    assert snapshot["motion_pending"]
+    assert controller.take_motion_request()["target"] == ("0", "0", "2")
+    assert not controller.snapshot()["motion_pending"]
+
+
+def test_runtime_snapshot_separates_static_display_model():
+    controller = ApplicationController(now("2027-06-17", "16:29"), vacation())
+    assert "display" not in controller.snapshot()
+    assert controller.display_snapshot()["content"]["destination"] == "Rome"
+
+
+def test_application_controller_commands_are_atomic_and_actions_are_explicit():
+    controller = ApplicationController(now("2027-06-17", "16:29"))
+    controller.apply_command({"type": "set_vacation", "vacation": vacation()})
+    with pytest.raises(ValidationError):
+        controller.apply_command({"type": "set_vacation", "vacation": vacation(destination="")})
+    assert controller.snapshot()["vacation"]["destination"] == "Rome"
+    controller.apply_command({"type": "action", "action": "refresh_display"})
+    assert controller.snapshot()["motion_pending"]
+    with pytest.raises(ValueError):
+        controller.apply_command({"type": "action", "action": "unknown"})
+
+
+def test_preview_contains_native_svg_dimensions_and_all_scenarios():
+    preview = build_preview_html()
+    assert preview.count('viewBox="0 0 792 272"') == 5
+    assert "Scheduled flight" in preview
+    assert "Active vacation" in preview
+    assert "Unplanned" in preview
+    assert "Barlow Condensed" in preview
+    assert "IBM Plex Mono" in preview
+    assert "BarlowCondensed-Regular.ttf" in preview
+    assert "IBMPlexMono-Regular.ttf" in preview
+    assert 'font-size="12"' in preview
+
+
+def test_single_preview_escapes_content():
+    model = compose_display(SCHEDULED, vacation(destination="Rome & Italy"), "007")
+    svg = svg_preview(model)
+    assert "Rome &amp; Italy" in svg

@@ -1,0 +1,159 @@
+"""Cooperative MicroPython runtime for the appliance.
+
+This module deliberately contains no board pins, display waveforms, or network
+library imports.  Those details belong to injected platform adapters once the
+exact CrowPanel revision and wiring have been verified.
+"""
+
+try:
+    import utime as _time
+except ImportError:  # pragma: no cover - desktop test fallback
+    import time as _time
+
+from firmware.app import ApplicationController
+from firmware.time_service import TimeUnavailable
+
+
+def _ticks_ms():
+    ticks = getattr(_time, "ticks_ms", None)
+    if ticks is not None:
+        return ticks()
+    return int(_time.monotonic() * 1000)
+
+
+def _sleep_ms(value):
+    sleep_ms = getattr(_time, "sleep_ms", None)
+    if sleep_ms is not None:
+        sleep_ms(value)
+    else:  # pragma: no cover - only used by the desktop fallback loop
+        _time.sleep(value / 1000.0)
+
+
+class FirmwareRuntime:
+    """Own the small cooperative service loop used on the device.
+
+    Adapters are intentionally duck-typed.  Optional adapters may implement
+    ``poll(now_ms)``, while display and motion adapters implement ``render``
+    and ``start``/``poll`` respectively.  Motion must never expose a blocking
+    multi-step operation to this loop.
+    """
+
+    def __init__(self, controller, time_service, network=None, mqtt=None, display=None, motion=None):
+        self.controller = controller
+        self.time_service = time_service
+        self.network = network
+        self.mqtt = mqtt
+        self.display = display
+        self.motion = motion
+        self.ready = False
+        self.last_error = None
+        self.last_time = None
+        self._last_display = None
+        self._motion_active = False
+        self._motion_started_at = None
+        self._last_state = None
+
+    def _poll(self, adapter, now_ms):
+        if adapter is not None and hasattr(adapter, "poll"):
+            adapter.poll(now_ms)
+
+    def _safe_poll(self, adapter, now_ms):
+        try:
+            self._poll(adapter, now_ms)
+        except Exception as error:
+            self._set_fault(error)
+
+    def _set_fault(self, error):
+        self.last_error = str(error)
+        self.controller.record_fault(self.last_error)
+
+    def _poll_motion(self, now_ms):
+        if self.motion is None:
+            return
+        if self._motion_active:
+            try:
+                done = self.motion.poll(now_ms)
+            except Exception as error:
+                self._motion_active = False
+                self._set_fault(error)
+                return
+            if done:
+                self._motion_active = False
+                self._motion_started_at = None
+            return
+        if not self.controller.snapshot()["motion_pending"]:
+            return
+        if not getattr(self.motion, "available", True):
+            return
+        request = self.controller.take_motion_request()
+        try:
+            self.motion.start(request, now_ms)
+            self._motion_active = True
+            self._motion_started_at = now_ms
+        except Exception as error:
+            self._set_fault(error)
+
+    def _render_if_changed(self):
+        if self.display is None:
+            return
+        model = self.controller.display_snapshot()
+        if model == self._last_display:
+            return
+        self.display.render(model)
+        self._last_display = model
+
+    def step(self, now_ms=None):
+        """Run one bounded service iteration and return runtime diagnostics."""
+        if now_ms is None:
+            now_ms = _ticks_ms()
+
+        # These calls must remain short and non-blocking.  In particular, a
+        # long motor move must not prevent MQTT or Wi-Fi housekeeping.
+        self._safe_poll(self.network, now_ms)
+        self._safe_poll(self.mqtt, now_ms)
+
+        try:
+            current = self.time_service.now()
+        except TimeUnavailable as error:
+            self.ready = False
+            self.last_time = None
+            self._set_fault(error)
+            self._poll_motion(now_ms)
+            return self.status()
+
+        self.ready = True
+        self.last_time = current
+        self.controller.set_now(current)
+        self._poll_motion(now_ms)
+        try:
+            self._render_if_changed()
+        except Exception as error:
+            self._set_fault(error)
+
+        snapshot = self.controller.snapshot()
+        self._last_state = snapshot["state"]
+        return self.status()
+
+    def status(self):
+        return {
+            "ready": self.ready,
+            "time": self.last_time,
+            "motion_active": self._motion_active,
+            "motion_started_at": self._motion_started_at,
+            "fault": self.last_error,
+            "state": self._last_state,
+        }
+
+    def run_forever(self, interval_ms=100):
+        """Run the service loop; platform adapters remain responsible for I/O bounds."""
+        while True:
+            self.step()
+            _sleep_ms(interval_ms)
+
+
+def build_runtime(now, vacation=None, settings=None, time_service=None, **adapters):
+    """Build an injected runtime for a board entry point or desktop harness."""
+    controller = ApplicationController(now, vacation=vacation, settings=settings)
+    if time_service is None:
+        raise ValueError("time_service is required")
+    return FirmwareRuntime(controller, time_service, **adapters)

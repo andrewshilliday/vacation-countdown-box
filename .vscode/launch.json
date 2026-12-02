@@ -1,0 +1,28 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Run simulator dashboard",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}/simulator/server.py",
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "justMyCode": true,
+      "serverReadyAction": {
+        "action": "openExternally",
+        "pattern": "Vacation Countdown simulator: http://127\\.0\\.0\\.1:([0-9]+)",
+        "uriFormat": "http://127.0.0.1:%s/"
+      }
+    },
+    {
+      "name": "Generate display preview",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}/tools/preview.py",
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "justMyCode": true
+    }
+  ]
+}
