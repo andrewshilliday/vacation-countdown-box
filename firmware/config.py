@@ -135,4 +135,7 @@ def validate_settings(value):
     delay = animation.get("stagger_ms", 200)
     if isinstance(delay, bool) or not isinstance(delay, int) or delay < 0 or delay > 10000:
         raise ValidationError("stagger_ms must be between 0 and 10000")
-    return {"timezone": timezone, "animation": {"style": style, "stagger_ms": delay}}
+    time_format = value.get("time_format", "24h")
+    if time_format not in ("12h", "24h"):
+        raise ValidationError("time_format must be 12h or 24h")
+    return {"timezone": timezone, "time_format": time_format, "animation": {"style": style, "stagger_ms": delay}}

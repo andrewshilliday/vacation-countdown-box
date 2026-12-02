@@ -16,8 +16,8 @@ LAYOUT_REGIONS = {
     "artwork": (570, 54, 203, 128),
     "divider": (20, 191, 753, 1),
     "date": (20, 201, 257, 58),
-    "time": (291, 201, 169, 58),
-    "route": (474, 201, 158, 58),
+    "time": (275, 201, 169, 58),
+    "route": (450, 201, 180, 58),
     "flight": (646, 201, 127, 58),
     "custom": (474, 201, 299, 58),
     "none_date": (20, 201, 439, 58),
@@ -28,8 +28,8 @@ LAYOUT_REGIONS = {
 # renderer will provide matching pre-generated bitmap-font variants; the
 # browser preview measures the embedded TTFs directly.
 TEXT_FIT_PROFILES = {
-    "destination": (531, (43, 40, 36, 32, 28, 24)),
-    "subtitle": (531, (17, 15, 13, 12)),
+    "destination": (531, (72, 68, 64, 60, 56, 53, 48, 43, 40, 36, 32, 28, 24)),
+    "subtitle": (531, (26, 23, 20, 17, 15, 13, 12)),
     "status": (202, (14, 12, 10)),
     "route": (158, (19, 17, 15, 13, 11)),
     "flight_number": (127, (18, 16, 14, 12, 10)),
@@ -90,7 +90,7 @@ def _transport_content(transportation):
     if mode == "flight":
         origin = transportation.get("origin")
         destination = transportation.get("destination")
-        route = origin + "–" + destination if origin and destination else None
+        route = origin + " – " + destination if origin and destination else None
         return {
             "mode": mode,
             "route": _text(route),
@@ -129,9 +129,20 @@ def display_model(state, vacation=None, countdown=None):
     return model
 
 
-def compose_display(state, vacation=None, countdown=None):
+def _format_time(value, time_format):
+    if not value or time_format == "24h":
+        return value
+    hour, minute = (int(part) for part in value.split(":"))
+    suffix = "AM" if hour < 12 else "PM"
+    hour = hour % 12 or 12
+    return "%d:%02d %s" % (hour, minute, suffix)
+
+
+def compose_display(state, vacation=None, countdown=None, settings=None):
     """Build deterministic content for the device renderer and browser preview."""
     vacation = vacation or {}
+    settings = settings or {}
+    time_format = settings.get("time_format", "24h")
     transportation = vacation.get("transportation") or {"mode": "none"}
     content = {
         "branding": "NEXT DEPARTURE",
@@ -141,7 +152,7 @@ def compose_display(state, vacation=None, countdown=None):
         "subtitle": _text(vacation.get("subtitle")),
         "artwork": vacation.get("artwork"),
         "date": _format_date(vacation["departure_date"]) if vacation.get("departure_date") else None,
-        "time": vacation.get("departure_time"),
+        "time": _format_time(vacation.get("departure_time"), time_format),
         "transportation": _transport_content(transportation),
     }
     model = display_model(state, vacation, countdown)

@@ -173,8 +173,12 @@ class CrowPanelEpaper(framebuf.FrameBuffer):
         self._command(self.SET_MASTER_ACTIVATE)
         self._wait_idle()
 
-    def update(self, mode=0xF7):
-        """Refresh the current framebuffer; 0xF7 is the full refresh mode."""
+    def update(self, data=None, mode=0xF7):
+        """Load renderer bytes and refresh; 0xF7 is the full refresh mode."""
+        if data is not None:
+            if len(data) != len(self.buffer):
+                raise ValueError("framebuffer has the wrong size")
+            self.buffer[:] = data
         stream = BytesIO(self.buffer)
         while True:
             chunk = stream.read(50)
@@ -198,4 +202,4 @@ class CrowPanelEpaper(framebuf.FrameBuffer):
         self._update(mode)
 
     def force_full_refresh(self):
-        self.update(0xF7)
+        self.update(mode=0xF7)

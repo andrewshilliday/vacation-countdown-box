@@ -1,7 +1,7 @@
 """Small MicroPython reader for generated ``.vfont`` bitmap files."""
 
 
-MAGIC = b"VCF1"
+MAGIC = b"VCF2"
 
 
 def _signed(value):
@@ -16,15 +16,16 @@ class BitmapFont:
             raise ValueError("invalid bitmap font")
         self.size = data[4]
         self.line_height = data[5]
-        count = data[6]
+        count = data[6] | (data[7] << 8)
         self.glyphs = {}
-        index = 7
+        index = 8
         for _ in range(count):
-            code, width, height = data[index:index + 3]
-            x_offset = _signed(data[index + 3])
-            y_offset = _signed(data[index + 4])
-            advance = data[index + 5]
-            index += 6
+            code = data[index] | (data[index + 1] << 8)
+            width, height = data[index + 2:index + 4]
+            x_offset = _signed(data[index + 4])
+            y_offset = _signed(data[index + 5])
+            advance = data[index + 6]
+            index += 7
             row_bytes = (width + 7) // 8
             length = row_bytes * height
             self.glyphs[code] = (width, height, x_offset, y_offset, advance, data[index:index + length])

@@ -53,7 +53,7 @@
       text('branding',c.branding); text('status',c.status); text('destination-label',c.destination_label); text('destination',c.destination); text('subtitle',c.subtitle); byId('art').style.backgroundImage=c.artwork?'url(/api/artwork/preview)':''; byId('art').textContent=c.artwork?'':'ARTWORK';
       d.target.forEach((value,i)=>{const el=byId('drum-'+i); el.textContent=value==='blank'?'—':value; el.classList.toggle('blank',value==='blank');});
       const details=byId('details'); details.replaceChildren();
-      if(c.date){[['DEPARTURE DATE',c.date],['LOCAL TIME',c.time]].concat(t.mode==='flight'?[['ROUTE',t.route],['FLIGHT',t.flight_number]]:t.mode==='custom'?[[t.heading,t.text]]:[]).forEach(pair=>{const block=document.createElement('div'); block.innerHTML='<div class="label"></div><div class="detail-value"></div>'; block.children[0].textContent=pair[0]||''; block.children[1].textContent=pair[1]||''; details.append(block);});}
+      if(c.date){[['DEPARTURE DATE',c.date],['TIME',c.time]].concat(t.mode==='flight'?[['ROUTE',t.route],['FLIGHT',t.flight_number]]:t.mode==='custom'?[[t.heading,t.text]]:[]).forEach(pair=>{const block=document.createElement('div'); block.innerHTML='<div class="label"></div><div class="detail-value"></div>'; block.children[0].textContent=pair[0]||''; block.children[1].textContent=pair[1]||''; details.append(block);});}
       else {const message=document.createElement('div'); message.className='empty-message'; message.textContent='WHERE TO NEXT?'; details.append(message);}
       text('caption',`${d.state} · target ${d.target.join('')} · ${d.motion_pending?'movement pending':'position settled'}`);
     }

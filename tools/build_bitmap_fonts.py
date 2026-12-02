@@ -11,8 +11,8 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
 
-MAGIC = b"VCF1"
-CHARACTERS = tuple(range(32, 127))
+MAGIC = b"VCF2"
+CHARACTERS = tuple(range(32, 127)) + (0x00B7, 0x2013, 0x2014, 0x2026)
 
 
 def signed_byte(value):
@@ -39,7 +39,7 @@ def glyph_record(font, code):
             for x in range(width):
                 if image.getpixel((x, y)):
                     pixels[y * row_bytes + x // 8] |= 1 << (7 - x % 8)
-    return bytes((code, width, height, signed_byte(left), signed_byte(top), advance)) + bytes(pixels)
+    return code.to_bytes(2, "little") + bytes((width, height, signed_byte(left), signed_byte(top), advance)) + bytes(pixels)
 
 
 def build_font(source, size, output):
@@ -49,7 +49,7 @@ def build_font(source, size, output):
     if line_height > 255:
         raise ValueError("font line height is outside the bitmap format")
     output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_bytes(MAGIC + bytes((size, line_height, len(records))) + b"".join(records))
+    output.write_bytes(MAGIC + bytes((size, line_height)) + len(records).to_bytes(2, "little") + b"".join(records))
 
 
 def main():
@@ -58,10 +58,10 @@ def main():
     args = parser.parse_args()
     root = args.root
     specs = {
-        "barlow-bold": ("BarlowCondensed-Bold.ttf", (53, 43, 40, 36, 32, 28, 24, 23, 20, 17, 15, 14, 13, 12)),
-        "barlow-regular": ("BarlowCondensed-Regular.ttf", (23, 20, 17, 15, 14, 13, 12)),
+        "barlow-bold": ("BarlowCondensed-Bold.ttf", (72, 68, 64, 60, 56, 53, 48, 43, 40, 36, 32, 28, 24, 23, 20, 17, 15, 14, 13, 12)),
+        "barlow-regular": ("BarlowCondensed-Regular.ttf", (26, 23, 20, 17, 15, 14, 13, 12)),
         "plex-bold": ("IBMPlexMono-Bold.ttf", (26, 19, 18, 17, 16, 14, 13, 12, 11, 10)),
-        "plex-regular": ("IBMPlexMono-Regular.ttf", (17, 14, 13, 12, 10)),
+        "plex-regular": ("IBMPlexMono-Regular.ttf", (17, 16, 15, 14, 13, 12, 10)),
     }
     for family, (filename, sizes) in specs.items():
         source = root / "assets" / "fonts" / filename

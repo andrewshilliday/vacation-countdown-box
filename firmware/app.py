@@ -126,7 +126,10 @@ class ApplicationController:
 
     def display_snapshot(self):
         return compose_display(
-            self._evaluation["state"], self.vacation, self._evaluation["days_until_departure"]
+            self._evaluation["state"],
+            self.vacation,
+            self._evaluation["days_until_departure"],
+            self.settings,
         )
 
     def record_fault(self, message):

@@ -76,9 +76,14 @@ class EinkRenderer:
         self.artwork_store = artwork_store
         self._last_model = None
 
-    def _text(self, framebuffer, font, text, x, baseline):
+    def _text(self, framebuffer, font, text, x, baseline, black=True, width=None, role=None):
         if text:
-            font.draw(framebuffer, str(text), x, baseline, True)
+            text = str(text)
+            if role is not None and isinstance(font, dict):
+                font = font.get(role, font.get("default"))
+            if width is not None and hasattr(font, "fit"):
+                font, text = font.fit(text, width)
+            font.draw(framebuffer, text, x, baseline, black)
 
     def force_refresh(self):
         """Invalidate the cached visible model for a diagnostic refresh."""
@@ -92,25 +97,31 @@ class EinkRenderer:
         framebuffer.clear()
         content = model["content"]
         framebuffer.rect(0, 0, model["width"], 44, True)
-        self._text(framebuffer, self.primary_font, content["branding"], 20, 30)
-        self._text(framebuffer, self.data_font, content["status"], 570, 29)
-        self._text(framebuffer, self.data_font, content["destination_label"], 20, 73)
-        self._text(framebuffer, self.primary_font, content["destination"], 20, 120)
-        self._text(framebuffer, self.primary_font, content["subtitle"], 20, 148)
+        self._text(framebuffer, self.primary_font, content["branding"], 66, 30, False, 504, "branding")
+        self._text(framebuffer, self.data_font, content["status"], 570, 29, False, 202, "status")
+        self._text(framebuffer, self.data_font, content["destination_label"], 20, 73, True, 531, "label")
+        self._text(framebuffer, self.primary_font, content["destination"], 20, 139, True, 531, "destination")
+        self._text(framebuffer, self.primary_font, content["subtitle"], 20, 170, True, 531, "subtitle")
         if content.get("artwork") and self.artwork_store:
             artwork_data = self.artwork_store.load()
             if artwork_data:
                 framebuffer.artwork(artwork_data, 570, 54)
         framebuffer.line(20, 191, 753, True)
-        self._text(framebuffer, self.data_font, content["date"], 20, 248)
-        self._text(framebuffer, self.data_font, content["time"], 291, 248)
+        self._text(framebuffer, self.data_font, "DEPARTURE DATE", 20, 215, True, 257, "label")
+        self._text(framebuffer, self.data_font, "TIME", 275, 215, True, 169, "label")
+        self._text(framebuffer, self.data_font, content["date"], 20, 248, True, 257, "value")
+        self._text(framebuffer, self.data_font, content["time"], 275, 248, True, 169, "value")
         transport = content.get("transportation") or {}
         if transport.get("mode") == "flight":
-            self._text(framebuffer, self.data_font, transport.get("route"), 474, 248)
-            self._text(framebuffer, self.data_font, transport.get("flight_number"), 646, 248)
+            self._text(framebuffer, self.data_font, "ROUTE", 450, 215, True, 180, "label")
+            self._text(framebuffer, self.data_font, "FLIGHT", 646, 215, True, 127, "label")
+            self._text(framebuffer, self.data_font, transport.get("route"), 450, 248, True, 180, "value")
+            self._text(framebuffer, self.data_font, transport.get("flight_number"), 646, 248, True, 127, "value")
         elif transport.get("mode") == "custom":
-            self._text(framebuffer, self.data_font, transport.get("heading"), 474, 218)
-            self._text(framebuffer, self.data_font, transport.get("text"), 474, 248)
+            self._text(framebuffer, self.data_font, transport.get("heading"), 474, 215, True, 299, "label")
+            self._text(framebuffer, self.data_font, transport.get("text"), 474, 248, True, 299, "value")
+        else:
+            self._text(framebuffer, self.data_font, "ROUTE", 474, 215, True, 299, "label")
         self.panel.update(bytes(framebuffer.data))
         self._last_model = visible_model
         return True

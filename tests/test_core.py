@@ -108,8 +108,12 @@ def test_artwork_descriptor_is_validated_separately_from_binary_asset():
 def test_settings_have_prototype_defaults():
     assert validate_settings({}) == {
         "timezone": "America/New_York",
+        "time_format": "24h",
         "animation": {"style": "sequential", "stagger_ms": 200},
     }
+    assert validate_settings({"time_format": "12h"})["time_format"] == "12h"
+    with pytest.raises(ValidationError):
+        validate_settings({"time_format": "iso"})
 
 
 def test_motion_homes_from_active_hall_region_and_releases_coils():
@@ -179,10 +183,11 @@ def test_flight_layout_formats_date_route_and_status():
     assert model["content"]["date"] == "18 JUN 2027"
     assert model["content"]["transportation"] == {
         "mode": "flight",
-        "route": "PHL–FCO",
+        "route": "PHL – FCO",
         "flight_number": "AA 718",
     }
     assert model["content"]["status"] == "DEPARTURE SOON"
+    assert compose_display(SCHEDULED, trip, "007", {"time_format": "12h"})["content"]["time"] == "4:30 PM"
 
 
 def test_custom_and_none_layouts_use_their_approved_regions():
@@ -228,7 +233,7 @@ def test_fit_text_chooses_size_then_ellipsis_when_needed():
     measure = lambda text, size: len(text) * size
     assert fit_text("ROME", "destination", measure) == {
         "text": "ROME",
-        "size": 43,
+        "size": 72,
         "truncated": False,
     }
     fitted = fit_text("A very long destination name", "destination", measure)
