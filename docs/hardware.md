@@ -15,6 +15,27 @@
 
 E Ink board is CrowPanel, not a separate Waveshare module despite earlier conceptual notes. Verify exact product/revision and active area before mechanical commitments. Previous estimate of active area 139 × 47.74 mm is provisional.
 
+## Observed GPIO header mapping
+
+The 2×10 header on the received 5.79-inch CrowPanel is labeled as follows,
+with the left and right values representing the two columns:
+
+| Left column | Right column |
+|---|---|
+| IO8 | IO3 |
+| IO14 | IO9 |
+| IO16 | IO15 |
+| IO18 | IO17 |
+| IO20 | IO19 |
+| IO38 | IO21 |
+| 3V3 | GND |
+| 3V3 | GND |
+| 3V3 | GND |
+| 3V3 | GND |
+
+This confirms the physical header layout. It does not by itself verify the
+electrical behavior of each GPIO during boot or the final I²C assignment.
+
 ## Earlier proposed pin mapping — NOT verified, do not wire blindly
 
 | Signal | Proposed pin | Destination |
@@ -48,9 +69,9 @@ Links are prior project references, not freshly verified in this packaging step.
 2. With power disconnected check actual modules, polarity, pinout, common ground and rail isolation. Confirm supply current budget for all three steppers plus display and ESP32; measure peak and voltage droop. Add appropriate decoupling/bulk capacitance based on measured behavior. Confirm 3.3 V I²C and Hall logic. No final power rating yet.
 3. Test I²C scan and register outputs with drivers/motors initially disconnected. Confirm MCP23017 reset defaults/coil-off behavior. Verify each Hall sensor independently with magnet, using temporary serial diagnostics only. No threshold calibration.
 4. Test one unloaded mechanism forward-only at safe speed, confirm Hall edge and measure revolution step count. Confirm physical 16-position sequence and per-drum offsets. Then test loaded mechanism and all three staggered/simultaneous with supply monitoring.
-5. Verify actual E Ink pin mapping, black-white refresh and busy timeout, then four-level grayscale only if supported by verified panel driver. Determine refresh timing and display orientation.
+5. Verify actual E Ink pin mapping, black-white refresh and busy timeout, then four-level grayscale only if supported by verified panel driver. Determine refresh timing and display orientation. **Black-and-white refresh and landscape orientation have now been verified on the assembled 5.79-inch panel.** The initial test used the dual-SSD1683 MicroPython driver and produced a correctly oriented 792 × 272 diagnostic pattern. Grayscale remains unverified.
 6. Verify USB recovery before OTA work. Record actual pin mappings, measurements and hardware test outcomes in this document as confirmed.
 
 ## Not yet known
 
-Exact board revision; free I²C GPIOs; safe flashing process and firmware image; display controller/driver and grayscale LUT; motor step mode and revolution counts; installed sticker sequences; Hall magnet geometry; supply sizing and noise; enclosure service access. None of these have been measured as part of this starter repository.
+Exact board revision; grayscale LUT; motor step mode and revolution counts; installed sticker sequences; Hall magnet geometry; supply sizing and noise; enclosure service access. The ESP32-S3, 8 MB flash/PSRAM, MicroPython runtime, I²C candidate pins, display controller/pin map, black-and-white refresh, and display orientation have now been verified on the received board.
