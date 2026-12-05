@@ -69,6 +69,7 @@ class FirmwareRuntime:
         self._last_state = None
         self._last_network_poll = None
         self._last_mqtt_poll = None
+        self._last_time_poll = None
 
     def _poll(self, adapter, now_ms):
         if adapter is not None and hasattr(adapter, "poll"):
@@ -152,6 +153,7 @@ class FirmwareRuntime:
         # long motor move must not prevent MQTT or Wi-Fi housekeeping.
         self._last_network_poll = self._poll_service(self.network, now_ms, self._last_network_poll)
         self._last_mqtt_poll = self._poll_service(self.mqtt, now_ms, self._last_mqtt_poll)
+        self._last_time_poll = self._poll_service(self.time_service, now_ms, self._last_time_poll)
 
         try:
             current = self.time_service.now()

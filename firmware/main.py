@@ -1,20 +1,90 @@
-"""MicroPython entry-point scaffold.
+"""CrowPanel MicroPython entry point.
 
-The exact CrowPanel adapters are intentionally not wired here yet.  Once the
-board revision, pins, panel driver and motor wiring are verified, this module
-will construct those adapters and call ``FirmwareRuntime.run_forever``.
+Automatic motion remains disabled until the device-side calibration workflow
+has verified all three drums. Hardware diagnostics can still be run separately
+over USB without starting this application.
 """
 
+import network
+import ntptime
+import time
+from machine import I2C, Pin
+
+from firmware.application import ApplicationCoordinator
+from firmware.app import ApplicationController
+from firmware.artwork import ArtworkStore
+from firmware.bitmap_font import FontFamily
+from firmware.crowpanel_epaper import CrowPanelEpaper
+from firmware.epaper import EinkRenderer
+from firmware.mcp23017 import MCP23017
+from firmware.mcp23017_motion import MCP23017Motion
 from firmware.runtime import FirmwareRuntime
+from firmware.storage import ConfigurationStore, MaintenanceStore
+from firmware.time_service import TimeService
+from firmware.wifi_adapter import MicroPythonWifiAdapter
+from firmware.wifi_service import WifiCredentialsStore, WifiService
+
+
+CONFIG_PATH = "/config.json"
+MAINTENANCE_PATH = "/maintenance.json"
+WIFI_PATH = "/wifi.json"
+ARTWORK_PATH = "/artwork.pbm"
+ARTWORK_DIR = "/artwork"
+BITMAP_DIR = "/bitmap"
+I2C_ADDRESS = 0x27
+MOTION_ENABLED = False
+
+
+def _initial_now(vacation):
+    if vacation:
+        return {"date": vacation["departure_date"], "time": vacation["departure_time"]}
+    return {"date": "2000-01-01", "time": "00:00"}
+
+
+def _create_runtime():
+    store = ConfigurationStore(CONFIG_PATH)
+    stored = store.load()
+    controller = ApplicationController(_initial_now(stored["vacation"]), stored["vacation"], stored["settings"])
+    application = ApplicationCoordinator(controller, store)
+
+    wifi_adapter = MicroPythonWifiAdapter(network)
+    wifi_service = WifiService(wifi_adapter, WifiCredentialsStore(WIFI_PATH))
+    clock = __import__("firmware.ny_time", fromlist=["NewYorkClock"]).NewYorkClock(wifi_service, time, ntptime)
+    time_service = TimeService(clock.now, clock.is_valid)
+
+    i2c = I2C(0, scl=Pin(15), sda=Pin(9), freq=400_000)
+    expander = MCP23017(i2c, I2C_ADDRESS)
+    maintenance = MaintenanceStore(MAINTENANCE_PATH).load()["calibration"]
+    motion = MCP23017Motion(expander, maintenance, enabled=MOTION_ENABLED)
+
+    panel = CrowPanelEpaper()
+    renderer = EinkRenderer(
+        panel,
+        {
+            "branding": FontFamily(BITMAP_DIR, "barlow-bold", (23, 20, 17, 15, 14, 13, 12)),
+            "destination": FontFamily(BITMAP_DIR, "barlow-bold", (72, 68, 64, 60, 56, 53, 48, 43, 40, 36, 32, 28, 24)),
+            "subtitle": FontFamily(BITMAP_DIR, "barlow-regular", (26, 23, 20, 17, 15, 14, 13, 12)),
+        },
+        {
+            "status": FontFamily(BITMAP_DIR, "plex-regular", (17, 14, 13, 12, 10)),
+            "label": FontFamily(BITMAP_DIR, "plex-regular", (16, 15, 14, 13, 12, 10)),
+            "value": FontFamily(BITMAP_DIR, "plex-bold", (26, 19, 18, 17, 16, 14, 13, 12, 11, 10)),
+        },
+        ArtworkStore(ARTWORK_PATH, ARTWORK_DIR),
+    )
+    return FirmwareRuntime(
+        controller,
+        time_service,
+        network=wifi_service,
+        display=renderer,
+        motion=motion,
+        application=application,
+    )
 
 
 def create_runtime():
-    """Return the board runtime after platform adapters are implemented.
-
-    Keeping this explicit prevents an accidental flash from energizing motors
-    or guessing at unverified GPIO assignments.
-    """
-    raise RuntimeError("CrowPanel platform adapters are not wired yet")
+    """Return the integrated board runtime with motion disabled by default."""
+    return _create_runtime()
 
 
 def main():
