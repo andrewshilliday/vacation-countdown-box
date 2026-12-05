@@ -1,6 +1,6 @@
 """Pure local-time vacation lifecycle and mechanical target rules."""
 
-from firmware.config import MAX_COUNTDOWN_DAYS, validate_vacation
+from firmware.config import MAX_COUNTDOWN_DAYS, PICTOGRAPH_ID, validate_vacation
 from firmware.date_math import date_difference, parse_date, parse_time, add_days
 
 UNPLANNED = "unplanned"
@@ -73,7 +73,7 @@ def evaluate(vacation, now):
         target = ("blank", "blank", "blank")
         days = None
     elif state == ACTIVE:
-        target = tuple(vacation["active_characters"])
+        target = (PICTOGRAPH_ID, PICTOGRAPH_ID, PICTOGRAPH_ID)
         days = None
     else:
         days = days_until_departure(vacation, now)

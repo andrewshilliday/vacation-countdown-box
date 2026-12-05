@@ -83,9 +83,8 @@ def test_leap_day_is_counted_by_calendar_date():
     assert days_until_departure(trip, now("2028-02-28", "16:30")) == 1
 
 
-def test_active_characters_are_opaque_positions():
-    trip = vacation(active_characters=["special_5", "special_1", "special_3"])
-    assert target_for(trip, now("2027-06-18", "16:30")) == ("special_5", "special_1", "special_3")
+def test_active_vacation_targets_the_pictograph_on_all_drums():
+    assert target_for(vacation(), now("2027-06-18", "16:30")) == ("pictograph",) * 3
 
 
 def test_validation_rejects_invalid_required_data_and_horizon():
@@ -118,7 +117,7 @@ def test_settings_have_prototype_defaults():
 
 
 def test_default_motor_revolution_estimate_uses_external_two_to_one_gearing():
-    assert default_calibration()["steps_per_revolution"] == DEFAULT_STEPS_PER_REVOLUTION == 2048
+    assert default_calibration()["steps_per_revolution"] == DEFAULT_STEPS_PER_REVOLUTION == 2049
 
 
 def test_motion_homes_from_active_hall_region_and_releases_coils():
@@ -139,7 +138,7 @@ def test_motion_has_bounded_failure_and_parameterized_mapping():
         home_drum(drum, calibration)
     assert drum.released
     calibration["steps_per_revolution"] = 160
-    assert target_steps(calibration, "special_1") == 10
+    assert target_steps(calibration, "pictograph") == 13
 
 
 def test_motion_rejects_hall_sensor_stuck_active():
@@ -160,8 +159,8 @@ def test_motion_targets_are_relative_to_configured_reference_character():
     calibration["signed_offset_steps"] = 2
 
     assert target_steps(calibration, "5") == 2
-    assert target_steps(calibration, "6") == 12
-    assert target_steps(calibration, "4") == 152
+    assert target_steps(calibration, "6") == 15
+    assert target_steps(calibration, "4") == 149
 
 
 def test_calibrated_character_positions_override_nominal_spacing():
@@ -181,19 +180,19 @@ def test_first_calibrated_character_seeds_all_positions_from_home():
     seed_character_positions(calibration, "5", 37)
 
     assert calibration["character_positions"]["5"] == 37
-    assert calibration["character_positions"]["6"] == 47
-    assert calibration["character_positions"]["4"] == 27
+    assert calibration["character_positions"]["6"] == 50
+    assert calibration["character_positions"]["4"] == 24
 
 
 def test_calibration_accepts_arbitrary_character_order():
     calibration = default_calibration()
     calibration["character_order"] = calibration["character_order"][::-1]
-    calibration["character_labels"]["special_1"] = "smiley-face"
+    calibration["character_labels"]["pictograph"] = "smiley-face"
 
     normalized = validate_calibration({"drum_0": calibration})
 
     assert normalized["drum_0"]["character_order"] == calibration["character_order"]
-    assert normalized["drum_0"]["character_labels"]["special_1"] == "smiley-face"
+    assert normalized["drum_0"]["character_labels"]["pictograph"] == "smiley-face"
 
 
 def test_target_lookup_uses_configured_physical_order_when_positions_are_unset():
@@ -201,13 +200,13 @@ def test_target_lookup_uses_configured_physical_order_when_positions_are_unset()
     calibration["steps_per_revolution"] = 160
     calibration["character_order"] = calibration["character_order"][::-1]
 
-    assert target_steps(calibration, "0") == 100
+    assert target_steps(calibration, "0") == 133
 
 
-def test_calibration_requires_all_digits_and_blank():
+def test_calibration_requires_all_digits_blank_and_pictograph():
     calibration = default_calibration()
     calibration["character_order"] = [character for character in calibration["character_order"] if character != "7"]
-    calibration["character_order"].append("special_5")
+    calibration["character_order"].append("blank")
 
     with pytest.raises(StorageError, match="each character exactly once"):
         validate_calibration({"drum_0": calibration})
@@ -258,7 +257,7 @@ def test_custom_and_none_layouts_use_their_approved_regions():
 
 
 def test_active_status_override_and_preview_change():
-    trip = vacation(status_override="READY TO GO", active_characters=["special_1", "special_2", "special_3"])
+    trip = vacation(status_override="READY TO GO")
     first = compose_display(ACTIVE, trip)
     second = compose_display(ACTIVE, dict(trip, subtitle="Italy"))
     assert first["content"]["status"] == "READY TO GO"

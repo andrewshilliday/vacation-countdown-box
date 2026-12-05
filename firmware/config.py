@@ -11,8 +11,8 @@ MAX_STATUS_LENGTH = 80
 MAX_CUSTOM_HEADING_LENGTH = 32
 MAX_CUSTOM_TEXT_LENGTH = 80
 MAX_FLIGHT_NUMBER_LENGTH = 24
-SPECIAL_CHARACTER_IDS = ("special_1", "special_2", "special_3", "special_4", "special_5")
-CHARACTER_IDS = tuple(str(value) for value in range(10)) + ("blank",) + SPECIAL_CHARACTER_IDS
+PICTOGRAPH_ID = "pictograph"
+CHARACTER_IDS = tuple(str(value) for value in range(10)) + ("blank", PICTOGRAPH_ID)
 TRANSPORT_MODES = ("flight", "custom", "none")
 ARTWORK_WIDTH = 203
 ARTWORK_HEIGHT = 128
@@ -103,10 +103,6 @@ def validate_vacation(value):
             transportation.get("text"), "custom text", MAX_CUSTOM_TEXT_LENGTH
         )
 
-    active = value.get("active_characters", list(SPECIAL_CHARACTER_IDS[:3]))
-    if not isinstance(active, list) or len(active) != 3 or any(item not in SPECIAL_CHARACTER_IDS for item in active):
-        raise ValidationError("active_characters must contain three special-character IDs")
-
     return {
         "destination": destination,
         "subtitle": _text(value.get("subtitle"), "subtitle", MAX_SUBTITLE_LENGTH),
@@ -116,7 +112,6 @@ def validate_vacation(value):
         "transportation": normalized_transport,
         "artwork": _artwork(value.get("artwork")),
         "status_override": _text(value.get("status_override"), "status_override", MAX_STATUS_LENGTH),
-        "active_characters": list(active),
     }
 
 

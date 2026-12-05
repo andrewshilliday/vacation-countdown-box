@@ -1,24 +1,26 @@
 """Forward-only mechanical planning and a small fake drum for desktop tests."""
 
+from firmware.config import CHARACTER_IDS
+
 DEFAULT_STAGGER_MS = 200
 DEFAULT_HOMING_LIMIT_STEPS = 8192
 DEFAULT_MOTOR_STEP_INTERVAL_MS = 8
-# Nominal 28BYJ-48 half-step output (4096), divided by the external
-# 32-tooth motor gear / 16-tooth drum gear speed increase (2:1).
-DEFAULT_STEPS_PER_REVOLUTION = 2048
+# Measured first-drum Hall-to-Hall cycle using the two-coil full-step mode.
+# The value is provisional until each drum is calibrated independently.
+DEFAULT_STEPS_PER_REVOLUTION = 2049
 
 
 def default_calibration():
     """Return intentionally unmeasured calibration placeholders."""
     return {
-        "character_order": [str(value) for value in range(10)] + ["blank", "special_1", "special_2", "special_3", "special_4", "special_5"],
+        "character_order": list(CHARACTER_IDS),
         "reference_character": "blank",
         "signed_offset_steps": 0,
         "steps_per_revolution": DEFAULT_STEPS_PER_REVOLUTION,
         "homing_limit_steps": DEFAULT_HOMING_LIMIT_STEPS,
         "step_interval_ms": DEFAULT_MOTOR_STEP_INTERVAL_MS,
-        "character_positions": {character: None for character in [str(value) for value in range(10)] + ["blank", "special_1", "special_2", "special_3", "special_4", "special_5"]},
-        "character_labels": {character: character for character in [str(value) for value in range(10)] + ["blank", "special_1", "special_2", "special_3", "special_4", "special_5"]},
+        "character_positions": {character: None for character in CHARACTER_IDS},
+        "character_labels": {character: character for character in CHARACTER_IDS},
     }
 
 
@@ -42,19 +44,21 @@ def target_steps(calibration, character):
     reference_index = target_index(calibration, reference)
     offset = calibration.get("signed_offset_steps", 0)
     relative_index = index - reference_index
-    return int(round((relative_index * revolution) / 16.0 + offset)) % revolution
+    position_count = len(calibration["character_order"])
+    return int(round((relative_index * revolution) / position_count + offset)) % revolution
 
 
 def seed_character_positions(calibration, anchor_character, anchor_position):
-    """Populate nominal positions at 1/16 revolution intervals from an anchor."""
+    """Populate nominal positions at one-character intervals from an anchor."""
     revolution = calibration.get("steps_per_revolution")
     if not isinstance(revolution, int) or revolution <= 0:
         raise ValueError("steps_per_revolution must be measured before seeding positions")
     anchor_index = target_index(calibration, anchor_character)
     positions = {}
+    position_count = len(calibration["character_order"])
     for index, character in enumerate(calibration["character_order"]):
         relative_index = index - anchor_index
-        positions[character] = int(round(anchor_position + (relative_index * revolution) / 16.0)) % revolution
+        positions[character] = int(round(anchor_position + (relative_index * revolution) / position_count)) % revolution
     calibration["character_positions"] = positions
     calibration["reference_character"] = anchor_character
     calibration["signed_offset_steps"] = 0

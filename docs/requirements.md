@@ -19,10 +19,10 @@ A simple appliance for configuring one upcoming vacation and watching the mechan
 | VAC-05 | Persist vacation data and artwork locally across restarts. Validate and apply vacation changes together; web and MQTT share the same validation. |
 | VAC-06 | Determine the vacation state from current valid local time, the departure instant and duration. |
 | VAC-07 | Before departure, display remaining days and the Classic Departures template. At departure, transition directly to active-vacation characters, not a sustained 000. |
-| VAC-08 | During the active vacation, display the selected three special characters statically; no daily shuffle or automatic daily animation. Keep the Classic Departures template, destination/artwork and travel information, with vacation status. |
+| VAC-08 | During the active vacation, display the pictograph character on all three drums statically; no daily shuffle or automatic daily animation. Keep the Classic Departures template, destination/artwork and travel information, with vacation status. |
 | VAC-09 | At departure local date + duration calendar days, at the same local time, transition to the unplanned presentation. The completed configuration may be retained for convenience but shall not act as an upcoming trip. |
 | VAC-10 | In the unplanned state, show three blank flaps and an invitation to plan a trip, retaining the Classic Departures visual language. |
-| VAC-11 | Allow the user to choose each of three active-vacation special-character positions independently; software shall not require knowing the pictogram meaning. |
+| VAC-11 | The active vacation uses the calibrated pictograph character on each drum. The physical pictograph artwork is not interpreted by software. |
 
 State examples: unplanned → scheduled → active → completed/unplanned. Clearing or replacing the single configuration is allowed at any time. A completed trip is not a history feature.
 
@@ -44,8 +44,8 @@ Example: depart June 18 at 16:30 local; at June 15 16:30 display 003, June 16 16
 
 | ID | Requirement |
 |---|---|
-| MOT-01 | Independently drive three 16-position split-flap mechanisms, each with a stepper driver and digital Hall sensor. |
-| MOT-02 | Support digits 0–9, a blank, and five opaque special-character positions per drum. Physical pictograms and actual sequence are not prescribed. |
+| MOT-01 | Independently drive three 12-position split-flap mechanisms, each with a stepper driver and digital Hall sensor. |
+| MOT-02 | Support digits 0–9, a blank, and one pictograph position per drum. The physical sequence is configurable and the pictograph artwork is not interpreted by software. |
 | MOT-03 | Use the Hall activation edge as the repeatable physical reference. If already active, leave the active region and seek the next activation edge. No magnetic threshold or signal characterization. |
 | MOT-04 | Automatically home all three mechanisms on startup and whenever the automatic target changes (including lifecycle changes); then advance to the desired characters. Even unchanged individual characters participate. |
 | MOT-05 | During normal automatic display changes provide an intentional audible mechanical cycle; the proposed minimum is a full forward revolution per drum. Exact travel policy is to be verified during mechanical commissioning. |
@@ -104,7 +104,7 @@ See [display design](display-design.md) for visual specifications.
 
 | ID | Requirement |
 |---|---|
-| MNT-01 | Provide collective homing and a separate per-drum calibration workflow. Homing establishes the Hall reference; calibration records the visible character at measured positions relative to home, with nominal 1/16-revolution seeding and independent fine tuning. |
+| MNT-01 | Provide collective homing and a separate per-drum calibration workflow. Homing establishes the Hall reference; calibration records the visible character at measured positions relative to home, with nominal 1/12-revolution seeding and independent fine tuning. |
 | MNT-02 | Provide a way to measure steps between Hall activation edges and configure the revolution step count; no live Hall readout, threshold calibration or statistical analysis. |
 | MNT-03 | From Settings, provide per-drum calibration controls to home, advance, move to a recorded character, and record the currently visible character; restore current automatic presentation after maintenance. Do not create a persistent maintenance mode. |
 | MNT-04 | Provide serial USB diagnostic logging and basic web/MQTT fault reporting. No web log viewer or historical stats. |
@@ -123,9 +123,9 @@ Multiple vacations or history; separate daily update time; optional departure ti
 
 The following choices are practical prototype defaults and remain adjustable configuration/constants rather than production commitments:
 
-- Use opaque IDs for the physical sticker sequence and active symbols; do not interpret their artwork in software.
+- Use the configurable character IDs `0`–`9`, `blank`, and `pictograph`; do not interpret the pictograph artwork in software.
 - Reject vacations requiring more than 999 displayed days. Never silently wrap or misrepresent a number.
-- Use staggered motor animation with a 200 ms start delay parameter by default. Start with the nominal 2,048 half-step-per-drum-revolution estimate for the 28BYJ-48 plus 32:16 external gearing, then replace it with the measured value. Keep motor speed, homing bound, physical character order, and per-character positions editable through calibration.
+- Use staggered motor animation with a 200 ms start delay parameter by default. Use the provisional 2,049 full-step Hall-cycle measurement from the first drum as the default, then replace it with per-drum measurements if needed. Keep motor speed, homing bound, physical character order, and per-character positions editable through calibration.
 - Use black-and-white E Ink only for the prototype. Defer grayscale investigation.
 - Use Barlow Condensed for the Classic Departures display and IBM Plex Mono for flight and other structured travel information.
 - Use generous input-safety limits separate from display-fit limits. Measure text using the selected font, choose the largest available size that fits its approved region, and apply an ellipsis at the smallest size when necessary. Do not reject ordinary destination or travel text solely because of character count.

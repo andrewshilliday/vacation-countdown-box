@@ -82,11 +82,13 @@ class ApiHandler(BaseHTTPRequestHandler):
         elif action == "advance_flap":
             if not revolution:
                 raise ValueError("enter measured steps per revolution first")
-            session["current_position"] = (current + int(round(revolution / 16.0))) % revolution
+            position_count = len(calibration.get("character_order", ()))
+            session["current_position"] = (current + int(round(revolution / position_count))) % revolution
         elif action == "advance_half_flap":
             if not revolution:
                 raise ValueError("enter measured steps per revolution first")
-            session["current_position"] = (current + int(round(revolution / 32.0))) % revolution
+            position_count = len(calibration.get("character_order", ()))
+            session["current_position"] = (current + int(round(revolution / (position_count * 2)))) % revolution
         elif action == "go":
             character = payload.get("character")
             position = calibration.get("character_positions", {}).get(character)

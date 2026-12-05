@@ -1,6 +1,6 @@
 # Vacation Countdown
 
-Vacation Countdown is a local-network appliance inspired by Solari airport departure boards. Three 16-position split-flap drums show the remaining days, while a 792 × 272 E Ink panel presents the next trip in the Classic Departures style.
+Vacation Countdown is a local-network appliance inspired by Solari airport departure boards. Three 12-position split-flap drums show the remaining days, while a 792 × 272 E Ink panel presents the next trip in the Classic Departures style.
 
 ## Project status
 
