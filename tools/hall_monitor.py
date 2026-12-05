@@ -4,8 +4,12 @@ Run on the device with mpremote. The monitor does not drive motor outputs;
 it reports active-low state changes from either an MCP23017 port-B input or a
 direct ESP32 GPIO input.
 
-Edit ``SOURCE`` and ``INPUT_NUMBER`` below before uploading when monitoring a
-different input.  Run with ``mpremote run`` and no trailing arguments.
+The default monitors MCP23017 GPB4.  To select another input without editing
+the file, set ``HALL_ARGS`` in the same mpremote session before running it::
+
+    mpremote connect PORT exec "HALL_ARGS=('mcp23017', 5)" run hall_monitor.py
+
+The first value can also be ``'gpio'`` for a direct ESP32 GPIO input.
 """
 
 import machine
@@ -16,6 +20,12 @@ import time
 # additional mpremote commands.  The confirmed hardware uses MCP23017 GPB4.
 SOURCE = "mcp23017"
 INPUT_NUMBER = 4
+
+try:
+    # ``mpremote exec`` and ``run`` share the device session namespace.
+    SOURCE, INPUT_NUMBER = HALL_ARGS
+except NameError:
+    pass
 
 
 I2C_ADDRESS = 0x27
