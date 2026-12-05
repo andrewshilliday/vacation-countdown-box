@@ -18,6 +18,7 @@ from firmware.crowpanel_epaper import CrowPanelEpaper
 from firmware.epaper import EinkRenderer
 from firmware.mcp23017 import MCP23017
 from firmware.mcp23017_motion import MCP23017Motion
+from firmware.ny_time import NewYorkClock
 from firmware.runtime import FirmwareRuntime
 from firmware.storage import ConfigurationStore, MaintenanceStore
 from firmware.time_service import TimeService
@@ -49,7 +50,7 @@ def _create_runtime():
 
     wifi_adapter = MicroPythonWifiAdapter(network)
     wifi_service = WifiService(wifi_adapter, WifiCredentialsStore(WIFI_PATH))
-    clock = __import__("firmware.ny_time", fromlist=["NewYorkClock"]).NewYorkClock(wifi_service, time, ntptime)
+    clock = NewYorkClock(wifi_service, time, ntptime)
     time_service = TimeService(clock.now, clock.is_valid)
 
     i2c = I2C(0, scl=Pin(15), sda=Pin(9), freq=400_000)
