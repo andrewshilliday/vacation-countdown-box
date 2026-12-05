@@ -56,9 +56,11 @@ def _create_runtime():
 
     i2c = I2C(0, scl=Pin(15), sda=Pin(9), freq=400_000)
     expander = MCP23017(i2c, I2C_ADDRESS)
-    maintenance = MaintenanceStore(MAINTENANCE_PATH).load()["calibration"]
+    maintenance_store = MaintenanceStore(MAINTENANCE_PATH)
+    maintenance = maintenance_store.load()["calibration"]
     motion = MCP23017Motion(expander, maintenance, enabled=MOTION_ENABLED)
-    http = DeviceHttpService(application, wifi_service, MaintenanceStore(MAINTENANCE_PATH), motion)
+    artwork_store = ArtworkStore(ARTWORK_PATH, ARTWORK_DIR)
+    http = DeviceHttpService(application, wifi_service, maintenance_store, motion, artwork_store)
 
     panel = CrowPanelEpaper()
     renderer = EinkRenderer(
@@ -73,7 +75,7 @@ def _create_runtime():
             "label": FontFamily(BITMAP_DIR, "plex-regular", (16, 15, 14, 13, 12, 10)),
             "value": FontFamily(BITMAP_DIR, "plex-bold", (26, 19, 18, 17, 16, 14, 13, 12, 11, 10)),
         },
-        ArtworkStore(ARTWORK_PATH, ARTWORK_DIR),
+        artwork_store,
     )
     return FirmwareRuntime(
         controller,

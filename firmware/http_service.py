@@ -7,17 +7,25 @@ except ImportError:  # pragma: no cover
 
 import socket
 
+try:
+    import ubinascii as binascii
+except ImportError:  # pragma: no cover
+    import binascii
+
+from firmware.artwork import BUILTIN_ARTWORKS, ArtworkError
 from firmware.motion import seed_character_positions
 
 
 class DeviceHttpService:
-    def __init__(self, application, wifi_service, maintenance_store, motion, root="/web"):
+    def __init__(self, application, wifi_service, maintenance_store, motion, artwork_store=None, root="/web"):
         self.application = application
         self.wifi_service = wifi_service
         self.maintenance_store = maintenance_store
         self.motion = motion
+        self.artwork_store = artwork_store
         self.root = root
         self.maintenance = maintenance_store.load()["calibration"]
+        self.last_action = None
         self.server = socket.socket()
         self.server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         self.server.bind(("0.0.0.0", 80))
@@ -47,7 +55,7 @@ class DeviceHttpService:
                 "drum_%d" % index: self.motion.maintenance_status(index)
                 for index in range(3)
             },
-            "last_action": None,
+            "last_action": self.last_action,
         }
 
     def _calibration_action(self, drum, action, payload):
@@ -76,6 +84,7 @@ class DeviceHttpService:
             self.maintenance_store.save_calibration(self.maintenance)
         else:
             raise ValueError("unsupported calibration action")
+        self.last_action = "%s %s" % (drum, action)
         return self._maintenance_state()
 
     def _handle(self, method, path, payload):
@@ -92,6 +101,14 @@ class DeviceHttpService:
                 return self._json(200, self.wifi_service.status())
             if path == "/api/maintenance":
                 return self._json(200, self._maintenance_state())
+            if path == "/api/display":
+                return self._json(200, {"display": self.application.display_snapshot()})
+            if path == "/api/artwork/catalog":
+                return self._json(200, {"artwork": list(BUILTIN_ARTWORKS)})
+            if path == "/api/artwork":
+                return self._json(200, {"artwork": self.application_artwork_descriptor()})
+            if path == "/api/simulator/clock":
+                return self._json(409, {"error": "simulator clock controls are unavailable on the device"})
             return self._json(404, {"error": "not found"})
         if method == "DELETE" and path == "/api/vacation":
             return self._json(200, self.application.clear_vacation())
@@ -101,6 +118,27 @@ class DeviceHttpService:
             parts = path.strip("/").split("/")
             if len(parts) == 5 and parts[:3] == ["api", "maintenance", "calibration"]:
                 return self._json(200, self._calibration_action(parts[3], parts[4], payload))
+            if path.startswith("/api/maintenance/actions/"):
+                action = path.rsplit("/", 1)[1]
+                if action not in ("home_all", "test_display", "reconcile"):
+                    raise ValueError("unsupported maintenance action")
+                self.last_action = action
+                if action in ("home_all", "reconcile"):
+                    for index in range(3):
+                        self.motion.queue_manual(index, "home")
+                return self._json(200, self._maintenance_state())
+            if path == "/api/artwork":
+                if self.artwork_store is None:
+                    raise ValueError("artwork storage is unavailable")
+                encoded = payload.get("data")
+                if not isinstance(encoded, str):
+                    raise ValueError("artwork data must be base64 text")
+                try:
+                    data = binascii.a2b_base64(encoded.encode("ascii"))
+                    descriptor = self.artwork_store.save(data)
+                except (ValueError, ArtworkError) as error:
+                    raise ValueError(str(error))
+                return self._json(200, {"artwork": descriptor})
         if method == "PUT":
             if path == "/api/vacation":
                 return self._json(200, self.application.set_vacation(payload))
@@ -113,6 +151,13 @@ class DeviceHttpService:
                 self.motion.calibration = self.maintenance
                 return self._json(200, self._maintenance_state())
         return self._json(404, {"error": "not found"})
+
+    def application_artwork_descriptor(self):
+        vacation = self.application.snapshot().get("vacation")
+        artwork = vacation.get("artwork") if vacation else None
+        if artwork and artwork.get("kind") == "uploaded":
+            return artwork
+        return artwork
 
     def _serve(self, client):
         client.settimeout(0.05)
