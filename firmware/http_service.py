@@ -1,0 +1,157 @@
+"""Small nonblocking-enough HTTP service for the device Settings page."""
+
+try:
+    import ujson as json
+except ImportError:  # pragma: no cover
+    import json
+
+import socket
+
+from firmware.motion import seed_character_positions
+
+
+class DeviceHttpService:
+    def __init__(self, application, wifi_service, maintenance_store, motion, root="/web"):
+        self.application = application
+        self.wifi_service = wifi_service
+        self.maintenance_store = maintenance_store
+        self.motion = motion
+        self.root = root
+        self.maintenance = maintenance_store.load()["calibration"]
+        self.server = socket.socket()
+        self.server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        self.server.bind(("0.0.0.0", 80))
+        self.server.listen(1)
+        self.server.setblocking(False)
+
+    def _json(self, status, value):
+        return status, "application/json", json.dumps(value).encode("utf-8")
+
+    def _file(self, status, name, content_type):
+        try:
+            with open(self.root + "/" + name, "rb") as handle:
+                return status, content_type, handle.read()
+        except OSError:
+            return self._json(404, {"error": "not found"})
+
+    def _state(self):
+        return self.application.snapshot()
+
+    def _maintenance_state(self):
+        return {
+            "simulation": False,
+            "hardware_verified": False,
+            "network": self.wifi_service.status(),
+            "calibration": self.maintenance,
+            "calibration_session": {
+                "drum_%d" % index: self.motion.maintenance_status(index)
+                for index in range(3)
+            },
+            "last_action": None,
+        }
+
+    def _calibration_action(self, drum, action, payload):
+        index = ("drum_0", "drum_1", "drum_2").index(drum)
+        if action == "home":
+            self.motion.queue_manual(index, "home")
+        elif action == "step":
+            steps = payload.get("steps", 1)
+            self.motion.queue_manual(index, "step", steps)
+        elif action in ("advance_flap", "advance_half_flap"):
+            self.motion.queue_manual(index, action)
+        elif action == "go":
+            self.motion.queue_manual(index, "go", payload.get("character"))
+        elif action == "set":
+            character = payload.get("character")
+            calibration = self.maintenance[drum]
+            position = self.motion.maintenance_status(index)["current_position"]
+            if character not in calibration["character_order"] or position is None:
+                raise ValueError("home the drum and select a valid character first")
+            positions = calibration["character_positions"]
+            if not any(isinstance(value, int) for value in positions.values()):
+                seed_character_positions(calibration, character, position)
+            else:
+                positions[character] = position
+                calibration["reference_character"] = character
+            self.maintenance_store.save_calibration(self.maintenance)
+        else:
+            raise ValueError("unsupported calibration action")
+        return self._maintenance_state()
+
+    def _handle(self, method, path, payload):
+        if method == "GET":
+            if path in ("/", "/index.html"):
+                return self._file(200, "index.html", "text/html; charset=utf-8")
+            if path in ("/clock", "/clock.html"):
+                return self._file(200, "clock.html", "text/html; charset=utf-8")
+            if path in ("/settings", "/maintenance"):
+                return self._file(200, "maintenance.html", "text/html; charset=utf-8")
+            if path == "/api/state":
+                return self._json(200, self._state())
+            if path == "/api/network":
+                return self._json(200, self.wifi_service.status())
+            if path == "/api/maintenance":
+                return self._json(200, self._maintenance_state())
+            return self._json(404, {"error": "not found"})
+        if method == "DELETE" and path == "/api/vacation":
+            return self._json(200, self.application.clear_vacation())
+        if method == "POST":
+            if path.startswith("/api/actions/"):
+                return self._json(200, self.application.request_action(path.rsplit("/", 1)[1]))
+            parts = path.strip("/").split("/")
+            if len(parts) == 5 and parts[:3] == ["api", "maintenance", "calibration"]:
+                return self._json(200, self._calibration_action(parts[3], parts[4], payload))
+        if method == "PUT":
+            if path == "/api/vacation":
+                return self._json(200, self.application.set_vacation(payload))
+            if path == "/api/settings":
+                return self._json(200, self.application.set_settings(payload))
+            if path == "/api/network":
+                return self._json(200, self.wifi_service.configure(payload))
+            if path == "/api/maintenance/calibration":
+                self.maintenance = self.maintenance_store.save_calibration(payload)["calibration"]
+                self.motion.calibration = self.maintenance
+                return self._json(200, self._maintenance_state())
+        return self._json(404, {"error": "not found"})
+
+    def _serve(self, client):
+        client.settimeout(0.05)
+        data = b""
+        try:
+            while len(data) < 65536:
+                try:
+                    chunk = client.recv(2048)
+                except OSError:
+                    break
+                if not chunk:
+                    break
+                data += chunk
+                if b"\r\n\r\n" in data:
+                    header_end = data.index(b"\r\n\r\n") + 4
+                    headers = data[:header_end].decode("utf-8")
+                    content_length = 0
+                    for line in headers.split("\r\n"):
+                        if line.lower().startswith("content-length:"):
+                            content_length = int(line.split(":", 1)[1].strip())
+                    if len(data) >= header_end + content_length:
+                        break
+            header_end = data.index(b"\r\n\r\n") + 4
+            request_lines = data[:header_end].decode("utf-8").split("\r\n")
+            method, path, _ = request_lines[0].split(" ", 2)
+            body = data[header_end:]
+            payload = json.loads(body.decode("utf-8")) if body else {}
+            status, content_type, response = self._handle(method, path, payload)
+        except Exception as error:
+            status, content_type, response = self._json(400, {"error": str(error)})
+        reason = "OK" if status < 400 else "Bad Request"
+        client.send(b"HTTP/1.1 %d %s\r\nContent-Type: %s\r\nContent-Length: %d\r\nConnection: close\r\n\r\n" % (status, reason, content_type, len(response)))
+        client.send(response)
+        client.close()
+
+    def poll(self, now_ms):
+        try:
+            client, _ = self.server.accept()
+        except OSError:
+            return
+        self._serve(client)
+

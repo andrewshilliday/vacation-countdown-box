@@ -43,11 +43,25 @@ class MCP23017Motion:
         self._active = False
         self._channels = []
         self._fault = None
+        self._maintenance_active = False
+        self._maintenance_channel = None
+        self._manual_positions = [None, None, None]
         self._configure_pins()
 
     @property
     def available(self):
         return self.enabled and self._fault is None
+
+    @property
+    def maintenance_active(self):
+        return self._maintenance_active
+
+    def maintenance_status(self, drum):
+        return {
+            "current_position": self._manual_positions[drum],
+            "homed": self._manual_positions[drum] is not None,
+            "active": self._maintenance_active,
+        }
 
     def enable(self):
         self.enabled = True
@@ -55,6 +69,93 @@ class MCP23017Motion:
     def disable(self):
         self.enabled = False
         self._release_all()
+
+    def queue_manual(self, drum, action, value=None):
+        """Queue one nonblocking maintenance operation for a single drum."""
+        if self._active or self._maintenance_active:
+            raise RuntimeError("motion is already active")
+        if drum < 0 or drum >= len(self.CHANNELS):
+            raise ValueError("invalid drum")
+        calibration = self.calibration["drum_%d" % drum]
+        revolution = calibration.get("steps_per_revolution")
+        if not isinstance(revolution, int) or revolution <= 0:
+            raise ValueError("enter measured steps per revolution first")
+        channel = dict(self.CHANNELS[drum])
+        hall = self._hall_active(channel)
+        channel.update(
+            {
+                "calibration": calibration,
+                "phase": 0,
+                "steps": 0,
+                "limit": calibration.get("homing_limit_steps", revolution * 4),
+                "interval": calibration.get("step_interval_ms", 8),
+                "last_step": None,
+                "previous_hall": hall,
+                "phase_name": "leave" if hall else "seek",
+                "manual_action": action,
+                "manual_remaining": 0,
+                "manual_target": None,
+                "drum": drum,
+            }
+        )
+        if action == "home":
+            pass
+        elif action in ("step", "advance_half_flap", "advance_flap"):
+            steps = 1 if action == "step" else int(round(revolution / (24 if action == "advance_half_flap" else 12)))
+            if action == "step":
+                steps = int(value or 1)
+            if steps <= 0 or steps > 1000:
+                raise ValueError("manual step count must be between 1 and 1000")
+            if self._manual_positions[drum] is None:
+                raise ValueError("home this drum before manual movement")
+            channel["phase_name"] = "manual_step"
+            channel["manual_remaining"] = steps
+        elif action == "go":
+            target = calibration.get("character_positions", {}).get(value)
+            current = self._manual_positions[drum]
+            if not isinstance(target, int) or current is None:
+                raise ValueError("home the drum and calibrate that character first")
+            channel["phase_name"] = "manual_step"
+            channel["manual_target"] = target
+            channel["manual_remaining"] = (target - current) % revolution
+        else:
+            raise ValueError("unsupported maintenance action")
+        self._maintenance_channel = channel
+        self._maintenance_active = True
+
+    def _poll_manual(self, channel, now_ms):
+        if channel["last_step"] is not None and _elapsed(now_ms, channel["last_step"]) < channel["interval"]:
+            return False
+        if channel["phase_name"] in ("leave", "seek"):
+            self._step(channel)
+            current_hall = self._hall_active(channel)
+            if channel["phase_name"] == "leave" and not current_hall:
+                channel["phase_name"] = "seek"
+            elif channel["phase_name"] == "seek" and current_hall and not channel["previous_hall"]:
+                channel["phase_name"] = "manual_done"
+                self._manual_positions[channel["drum"]] = 0
+            channel["previous_hall"] = current_hall
+            channel["last_step"] = now_ms
+            if channel["steps"] >= channel["limit"]:
+                raise RuntimeError(channel["name"] + " Hall reference not found within homing limit")
+            return channel["phase_name"] == "manual_done"
+        if channel["manual_remaining"] <= 0:
+            if channel["manual_target"] is not None:
+                self._manual_positions[channel["drum"]] = channel["manual_target"]
+            return True
+        self._step(channel)
+        channel["last_step"] = now_ms
+        channel["manual_remaining"] -= 1
+        if channel["manual_remaining"] == 0:
+            revolution = channel["calibration"]["steps_per_revolution"]
+            current = self._manual_positions[channel["drum"]] or 0
+            if channel["manual_target"] is not None:
+                current = channel["manual_target"]
+            else:
+                current = (current + channel["steps"]) % revolution
+            self._manual_positions[channel["drum"]] = current
+            return True
+        return False
 
     def _configure_pins(self):
         output_masks = {"A": 0, "B": 0}
@@ -146,6 +247,21 @@ class MCP23017Motion:
         return channel["target_steps"] <= 0
 
     def poll(self, now_ms=None):
+        if self._maintenance_active:
+            now_ms = self.clock() if now_ms is None else now_ms
+            try:
+                complete = self._poll_manual(self._maintenance_channel, now_ms)
+                if complete:
+                    self._maintenance_active = False
+                    self._maintenance_channel = None
+                    self._release_all()
+                return complete
+            except Exception as error:
+                self._fault = str(error)
+                self._maintenance_active = False
+                self._maintenance_channel = None
+                self._release_all()
+                raise
         if not self._active:
             return True
         now_ms = self.clock() if now_ms is None else now_ms

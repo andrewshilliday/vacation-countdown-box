@@ -19,6 +19,7 @@ from firmware.epaper import EinkRenderer
 from firmware.mcp23017 import MCP23017
 from firmware.mcp23017_motion import MCP23017Motion
 from firmware.ny_time import NewYorkClock
+from firmware.http_service import DeviceHttpService
 from firmware.runtime import FirmwareRuntime
 from firmware.storage import ConfigurationStore, MaintenanceStore
 from firmware.time_service import TimeService
@@ -57,6 +58,7 @@ def _create_runtime():
     expander = MCP23017(i2c, I2C_ADDRESS)
     maintenance = MaintenanceStore(MAINTENANCE_PATH).load()["calibration"]
     motion = MCP23017Motion(expander, maintenance, enabled=MOTION_ENABLED)
+    http = DeviceHttpService(application, wifi_service, MaintenanceStore(MAINTENANCE_PATH), motion)
 
     panel = CrowPanelEpaper()
     renderer = EinkRenderer(
@@ -77,6 +79,7 @@ def _create_runtime():
         controller,
         time_service,
         network=wifi_service,
+        http=http,
         display=renderer,
         motion=motion,
         application=application,

@@ -47,6 +47,7 @@ class FirmwareRuntime:
         time_service,
         network=None,
         mqtt=None,
+        http=None,
         display=None,
         motion=None,
         application=None,
@@ -57,6 +58,7 @@ class FirmwareRuntime:
         self.time_service = time_service
         self.network = network
         self.mqtt = mqtt
+        self.http = http
         self.display = display
         self.motion = motion
         self.service_interval_ms = service_interval_ms
@@ -69,6 +71,7 @@ class FirmwareRuntime:
         self._last_state = None
         self._last_network_poll = None
         self._last_mqtt_poll = None
+        self._last_http_poll = None
         self._last_time_poll = None
 
     def _poll(self, adapter, now_ms):
@@ -99,6 +102,12 @@ class FirmwareRuntime:
         has obtained valid local time again.
         """
         if self.motion is None:
+            return
+        if not self._motion_active and getattr(self.motion, "maintenance_active", False):
+            try:
+                self.motion.poll(now_ms)
+            except Exception as error:
+                self._set_fault(error)
             return
         if self._motion_active:
             try:
@@ -153,6 +162,7 @@ class FirmwareRuntime:
         # long motor move must not prevent MQTT or Wi-Fi housekeeping.
         self._last_network_poll = self._poll_service(self.network, now_ms, self._last_network_poll)
         self._last_mqtt_poll = self._poll_service(self.mqtt, now_ms, self._last_mqtt_poll)
+        self._last_http_poll = self._poll_service(self.http, now_ms, self._last_http_poll)
         self._last_time_poll = self._poll_service(self.time_service, now_ms, self._last_time_poll)
 
         try:
