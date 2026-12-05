@@ -1,37 +1,55 @@
-"""MicroPython diagnostic for the first drum's Hall sensor.
+"""MicroPython diagnostic for a Hall sensor.
 
-Run on the device with mpremote.  The monitor does not drive any motor
-outputs; it only configures MCP23017 GPB4 as a pulled-up input and reports
-active-low state changes.
+Run on the device with mpremote. The monitor does not drive motor outputs;
+it reports active-low state changes from either an MCP23017 port-B input or a
+direct ESP32 GPIO input.
+
+Edit ``SOURCE`` and ``INPUT_NUMBER`` below before uploading when monitoring a
+different input.  Run with ``mpremote run`` and no trailing arguments.
 """
 
 import machine
 import time
 
+# Configure these constants before uploading the diagnostic.  ``mpremote run``
+# does not pass trailing words as Python script arguments; it treats them as
+# additional mpremote commands.  The confirmed hardware uses MCP23017 GPB4.
+SOURCE = "mcp23017"
+INPUT_NUMBER = 4
+
 
 I2C_ADDRESS = 0x27
 SDA_PIN = 9
 SCL_PIN = 15
-HALL_BIT = 4  # MCP23017 GPB4
-i2c = machine.I2C(
-    0,
-    scl=machine.Pin(SCL_PIN),
-    sda=machine.Pin(SDA_PIN),
-    freq=400_000,
-)
+GPIOB = 0x13
+GPPUB = 0x0D
 
-# Port B: all inputs, with only GPB4's internal pull-up enabled.
-i2c.writeto_mem(I2C_ADDRESS, 0x01, bytes((0xFF,)))
-i2c.writeto_mem(I2C_ADDRESS, 0x0D, bytes((1 << HALL_BIT,)))
+if SOURCE == "gpio":
+    # Hall sensors are expected to be active-low open-collector outputs.
+    hall_input = machine.Pin(INPUT_NUMBER, machine.Pin.IN, machine.Pin.PULL_UP)
 
+    def hall_state():
+        return hall_input.value()
 
-def hall_state():
-    value = i2c.readfrom_mem(I2C_ADDRESS, 0x13, 1)[0]
-    return (value >> HALL_BIT) & 1
+else:
+    i2c = machine.I2C(
+        0,
+        scl=machine.Pin(SCL_PIN),
+        sda=machine.Pin(SDA_PIN),
+        freq=400_000,
+    )
+
+    # Port B: all inputs, with only the selected bit's internal pull-up enabled.
+    i2c.writeto_mem(I2C_ADDRESS, 0x01, b"\xff")
+    i2c.writeto_mem(I2C_ADDRESS, GPPUB, bytes((1 << INPUT_NUMBER,)))
+
+    def hall_state():
+        value = i2c.readfrom_mem(I2C_ADDRESS, GPIOB, 1)[0]
+        return (value >> INPUT_NUMBER) & 1
 
 
 last = hall_state()
-print("Hall monitor started on GPB4; active=0, released=1")
+print("Hall monitor started on", SOURCE, INPUT_NUMBER, "; active=0, released=1")
 print("Initial state:", "ACTIVE" if last == 0 else "RELEASED")
 
 try:
