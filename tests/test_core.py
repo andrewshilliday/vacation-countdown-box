@@ -116,8 +116,8 @@ def test_settings_have_prototype_defaults():
         validate_settings({"time_format": "iso"})
 
 
-def test_default_motor_revolution_estimate_uses_external_two_to_one_gearing():
-    assert default_calibration()["steps_per_revolution"] == DEFAULT_STEPS_PER_REVOLUTION == 2049
+def test_new_motor_configuration_requires_measured_revolution():
+    assert default_calibration()["steps_per_revolution"] is DEFAULT_STEPS_PER_REVOLUTION is None
 
 
 def test_motion_homes_from_active_hall_region_and_releases_coils():

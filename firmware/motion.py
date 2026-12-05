@@ -5,9 +5,10 @@ from firmware.config import CHARACTER_IDS
 DEFAULT_STAGGER_MS = 200
 DEFAULT_HOMING_LIMIT_STEPS = 8192
 DEFAULT_MOTOR_STEP_INTERVAL_MS = 8
-# Measured first-drum Hall-to-Hall cycle using the two-coil full-step mode.
-# The value is provisional until each drum is calibrated independently.
-DEFAULT_STEPS_PER_REVOLUTION = 2049
+# The previous mechanical configuration measured 2,049 full steps, but the
+# current 1:1 gearing has not been measured yet. Require calibration rather
+# than risking motion based on a stale gear ratio.
+DEFAULT_STEPS_PER_REVOLUTION = None
 
 
 def default_calibration():

@@ -50,8 +50,8 @@ MOTOR_IODIR = IODIRA if MOTOR_PORT == "A" else IODIRB
 MOTOR_MASK = 0x0F << MOTOR_START_BIT
 HALL_MASK = 1 << HALL_BIT
 
-# Two-coil full-step sequence for the first ULN2003 channel.
-FULL_STEP_SEQUENCE = (0x03, 0x06, 0x0C, 0x09)
+# Two-coil full-step sequence in the confirmed forward drum direction.
+FULL_STEP_SEQUENCE = (0x09, 0x0C, 0x06, 0x03)
 
 i2c = machine.I2C(
     0,

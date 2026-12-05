@@ -6,7 +6,7 @@
 |---|---:|---|
 | Elecrow CrowPanel ESP32-S3 5.79-inch E-Paper HMI | 1 | Sole controller; native 792 × 272 landscape, monochrome; exact revision to verify |
 | WatangTech MCP23017 I/O expander module | 1 | I²C, 16 GPIO |
-| 5 V 28BYJ-48 stepper motors | 3 | Provisional default is 2,049 full motor steps per measured Hall cycle on the first drum; verify each drum |
+| 5 V 28BYJ-48 stepper motors | 3 | 1:1 external motor/drum gearing; steps per drum revolution remain provisional and must be measured per drum |
 | ULN2003 driver modules | 3 | Four inputs per motor |
 | A3144 digital Hall sensors | 3 | One per mechanism; open-collector output, verify exact sensor/module pinout |
 | Magnets | 3 | One detectable reference per drum |
@@ -96,4 +96,4 @@ Links are prior project references, not freshly verified in this packaging step.
 
 ## Not yet known
 
-The initial gear-ratio estimate was based on the 28BYJ-48 specification and the external 32-tooth motor gear / 16-tooth drum gear. A Hall-to-Hall measurement on the first mechanism returned 2,049 full motor steps using the two-coil full-step sequence. Treat that as the current empirical cycle estimate, not as a final drum-revolution or 12-position calibration: the Hall geometry and exact mechanical relationship still need confirmation, and the other drums must be measured separately. Exact board revision; grayscale LUT; installed sticker sequences; per-drum Hall geometry; supply sizing and noise; enclosure service access remain open. The ESP32-S3, 8 MB flash/PSRAM, MicroPython runtime, I²C candidate pins, display controller/pin map, black-and-white refresh, and display orientation have now been verified on the received board.
+The current mechanism uses 1:1 external motor/drum gearing. The earlier 2,049 full-step Hall-to-Hall measurement came from the prior mechanical configuration and must not be reused as the new drum-revolution default. Measure a complete Hall cycle on each drum using the confirmed forward sequence, then enter the measured value through Settings. Exact board revision; grayscale LUT; installed sticker sequences; per-drum Hall geometry; supply sizing and noise; enclosure service access remain open. The ESP32-S3, 8 MB flash/PSRAM, MicroPython runtime, I²C candidate pins, display controller/pin map, black-and-white refresh, and display orientation have now been verified on the received board.

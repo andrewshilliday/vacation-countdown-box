@@ -21,7 +21,8 @@ GPPUB = 0x0D
 MAX_STEPS_PER_SPEED = 8000
 CYCLES_PER_SPEED = 2
 STEP_DELAYS_MS = (10, 5, 2)
-FULL_STEP_SEQUENCE = (0x03, 0x06, 0x0C, 0x09)
+# Two-coil full-step sequence in the confirmed forward drum direction.
+FULL_STEP_SEQUENCE = (0x09, 0x0C, 0x06, 0x03)
 
 i2c = machine.I2C(
     0,
