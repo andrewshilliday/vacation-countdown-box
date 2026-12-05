@@ -125,7 +125,7 @@ The following choices are practical prototype defaults and remain adjustable con
 
 - Use the configurable character IDs `0`–`9`, `blank`, and `pictograph`; do not interpret the pictograph artwork in software.
 - Reject vacations requiring more than 999 displayed days. Never silently wrap or misrepresent a number.
-- Use staggered motor animation with a 200 ms start delay parameter by default. The current 1:1 gearing requires a measured steps-per-revolution value before automatic motion; do not reuse the prior 2,049-step measurement from the old mechanism. Keep motor speed, homing bound, physical character order, and per-character positions editable through calibration.
+- Use staggered motor animation with a 200 ms start delay parameter by default. Use the provisional 2,048 full-step Hall-cycle measurement from the current 1:1 configuration, then replace it with per-drum measurements if needed. Do not reuse the prior 2,049-step measurement from the old mechanism. Keep motor speed, homing bound, physical character order, and per-character positions editable through calibration.
 - Use black-and-white E Ink only for the prototype. Defer grayscale investigation.
 - Use Barlow Condensed for the Classic Departures display and IBM Plex Mono for flight and other structured travel information.
 - Use generous input-safety limits separate from display-fit limits. Measure text using the selected font, choose the largest available size that fits its approved region, and apply an ellipsis at the smallest size when necessary. Do not reject ordinary destination or travel text solely because of character count.
