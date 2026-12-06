@@ -45,7 +45,11 @@ class MCP23017Motion:
         self._fault = None
         self._maintenance_active = False
         self._maintenance_channel = None
+        self._maintenance_queue = []
+        self._maintenance_drum = None
         self._manual_positions = [None, None, None]
+        self._manual_desired = [None, None, None]
+        self._phases = [0, 0, 0]
         self._configure_pins()
 
     @property
@@ -60,7 +64,8 @@ class MCP23017Motion:
         return {
             "current_position": self._manual_positions[drum],
             "homed": self._manual_positions[drum] is not None,
-            "active": self._maintenance_active,
+            "active": self._maintenance_drum == drum,
+            "active_drum": self._maintenance_drum,
         }
 
     def enable(self):
@@ -74,6 +79,17 @@ class MCP23017Motion:
         """Queue one nonblocking maintenance operation for a single drum."""
         if self._active or self._maintenance_active:
             raise RuntimeError("motion is already active")
+        self._maintenance_queue = []
+        self._start_manual(drum, action, value)
+
+    def queue_home_all(self):
+        """Home all drums sequentially without energizing more than one motor."""
+        if self._active or self._maintenance_active:
+            raise RuntimeError("motion is already active")
+        self._maintenance_queue = [(drum, "home", None) for drum in (1, 2)]
+        self._start_manual(0, "home")
+
+    def _start_manual(self, drum, action, value=None):
         if drum < 0 or drum >= len(self.CHANNELS):
             raise ValueError("invalid drum")
         calibration = self.calibration["drum_%d" % drum]
@@ -85,31 +101,39 @@ class MCP23017Motion:
         channel.update(
             {
                 "calibration": calibration,
-                "phase": 0,
+                "phase": self._phases[drum],
                 "steps": 0,
                 "limit": calibration.get("homing_limit_steps", revolution * 4),
-                "interval": calibration.get("step_interval_ms", 8),
+                "interval": calibration.get("step_interval_ms", 2),
                 "last_step": None,
                 "previous_hall": hall,
                 "phase_name": "leave" if hall else "seek",
                 "manual_action": action,
                 "manual_remaining": 0,
                 "manual_target": None,
+                "manual_desired": None,
                 "drum": drum,
             }
         )
         if action == "home":
             pass
         elif action in ("step", "advance_half_flap", "advance_flap"):
-            steps = 1 if action == "step" else int(round(revolution / (24 if action == "advance_half_flap" else 12)))
+            current = self._manual_positions[drum]
+            if current is None:
+                raise ValueError("home this drum before manual movement")
             if action == "step":
                 steps = int(value or 1)
+                desired = (self._manual_desired[drum] if self._manual_desired[drum] is not None else current) + steps
+            else:
+                divisor = 24 if action == "advance_half_flap" else 12
+                desired = (self._manual_desired[drum] if self._manual_desired[drum] is not None else current) + revolution / divisor
+                steps = (int(round(desired)) - current) % revolution
             if steps <= 0 or steps > 1000:
                 raise ValueError("manual step count must be between 1 and 1000")
-            if self._manual_positions[drum] is None:
-                raise ValueError("home this drum before manual movement")
             channel["phase_name"] = "manual_step"
             channel["manual_remaining"] = steps
+            channel["manual_target"] = int(round(desired)) % revolution
+            channel["manual_desired"] = desired % revolution
         elif action == "go":
             target = calibration.get("character_positions", {}).get(value)
             current = self._manual_positions[drum]
@@ -117,11 +141,13 @@ class MCP23017Motion:
                 raise ValueError("home the drum and calibrate that character first")
             channel["phase_name"] = "manual_step"
             channel["manual_target"] = target
+            channel["manual_desired"] = target
             channel["manual_remaining"] = (target - current) % revolution
         else:
             raise ValueError("unsupported maintenance action")
         self._maintenance_channel = channel
         self._maintenance_active = True
+        self._maintenance_drum = drum
 
     def _poll_manual(self, channel, now_ms):
         if channel["last_step"] is not None and _elapsed(now_ms, channel["last_step"]) < channel["interval"]:
@@ -134,26 +160,23 @@ class MCP23017Motion:
             elif channel["phase_name"] == "seek" and current_hall and not channel["previous_hall"]:
                 channel["phase_name"] = "manual_done"
                 self._manual_positions[channel["drum"]] = 0
+                self._manual_desired[channel["drum"]] = 0
             channel["previous_hall"] = current_hall
             channel["last_step"] = now_ms
-            if channel["steps"] >= channel["limit"]:
+            if channel["steps"] >= channel["limit"] and channel["phase_name"] != "manual_done":
                 raise RuntimeError(channel["name"] + " Hall reference not found within homing limit")
             return channel["phase_name"] == "manual_done"
         if channel["manual_remaining"] <= 0:
             if channel["manual_target"] is not None:
                 self._manual_positions[channel["drum"]] = channel["manual_target"]
+                self._manual_desired[channel["drum"]] = channel["manual_desired"]
             return True
         self._step(channel)
         channel["last_step"] = now_ms
         channel["manual_remaining"] -= 1
         if channel["manual_remaining"] == 0:
-            revolution = channel["calibration"]["steps_per_revolution"]
-            current = self._manual_positions[channel["drum"]] or 0
-            if channel["manual_target"] is not None:
-                current = channel["manual_target"]
-            else:
-                current = (current + channel["steps"]) % revolution
-            self._manual_positions[channel["drum"]] = current
+            self._manual_positions[channel["drum"]] = channel["manual_target"]
+            self._manual_desired[channel["drum"]] = channel["manual_desired"]
             return True
         return False
 
@@ -179,6 +202,7 @@ class MCP23017Motion:
         value = phase << channel["start_bit"]
         self.expander.set_mask(channel["port"], 0x0F << channel["start_bit"], value)
         channel["phase"] = (channel["phase"] + 1) % len(FORWARD_FULL_STEP_SEQUENCE)
+        self._phases[channel["drum"]] = channel["phase"]
         channel["steps"] += 1
 
     def _start_channel(self, index, target):
@@ -191,16 +215,17 @@ class MCP23017Motion:
         channel.update(
             {
                 "calibration": calibration,
-                "phase": 0,
+                "phase": self._phases[index],
                 "steps": 0,
                 "limit": calibration.get("homing_limit_steps", revolution * 4),
-                "interval": calibration.get("step_interval_ms", 8),
+                "interval": calibration.get("step_interval_ms", 2),
                 "last_step": None,
                 "previous_hall": self._hall_active(channel),
                 "phase_name": "leave" if self._hall_active(channel) else "seek",
                 "target": target,
                 "target_steps": None,
                 "next_start": None,
+                "drum": index,
             }
         )
         self._channels.append(channel)
@@ -254,12 +279,19 @@ class MCP23017Motion:
                 if complete:
                     self._maintenance_active = False
                     self._maintenance_channel = None
+                    self._maintenance_drum = None
                     self._release_all()
+                    if self._maintenance_queue:
+                        next_drum, next_action, next_value = self._maintenance_queue.pop(0)
+                        self._start_manual(next_drum, next_action, next_value)
+                        return False
                 return complete
             except Exception as error:
                 self._fault = str(error)
                 self._maintenance_active = False
                 self._maintenance_channel = None
+                self._maintenance_queue = []
+                self._maintenance_drum = None
                 self._release_all()
                 raise
         if not self._active:

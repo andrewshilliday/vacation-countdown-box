@@ -35,7 +35,7 @@ def validate_calibration(value):
             raise StorageError(drum + " steps_per_revolution must be a positive integer or null")
         offset = calibration.get("signed_offset_steps", 0)
         limit = calibration.get("homing_limit_steps", 8192)
-        interval = calibration.get("step_interval_ms", 8)
+        interval = calibration.get("step_interval_ms", 2)
         positions = calibration.get("character_positions") or {character: None for character in CHARACTER_IDS}
         if not isinstance(positions, dict) or set(positions) != set(CHARACTER_IDS):
             raise StorageError(drum + " character positions must contain every character")

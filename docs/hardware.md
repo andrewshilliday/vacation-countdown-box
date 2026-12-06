@@ -58,21 +58,92 @@ The ESP32-S3, MicroPython runtime, I²C bus and expander response have now
 been verified. This does not verify motor-driver input thresholds, Hall
 sensor wiring, or the proposed expander assignments below.
 
-## Proposed motor and Hall mapping — NOT verified, do not wire blindly
+## Complete wiring reference
 
-| Signal | Proposed pin | Destination |
+This is the software-assigned channel map used by the firmware. The GPIO
+assignments are fixed; physical wiring should still be continuity-checked
+before each motor is energized.
+
+| Signal | MCP23017 pin | Destination |
 |---|---|---|
-| I²C SDA | CrowPanel IO9 | MCP23017 SDA |
-| I²C SCL | CrowPanel IO15 | MCP23017 SCL |
-| Hundreds coils | GPA0–GPA3 | ULN2003 #1 IN1–IN4 |
-| Tens coils | GPA4–GPA7 | ULN2003 #2 IN1–IN4 |
-| Ones coils | GPB0–GPB3 | ULN2003 #3 IN1–IN4 |
-| Hundreds Hall | GPB4 | A3144 OUT |
-| Tens Hall | GPB5 | A3144 OUT |
-| Ones Hall | GPB6 | A3144 OUT |
-| Spare | GPB7 | Unused |
+| I²C SDA | SDA | CrowPanel IO9 |
+| I²C SCL | SCL | CrowPanel IO15 |
+| Hundreds coils | GPA0, GPA1, GPA2, GPA3 | ULN2003 #1 IN1, IN2, IN3, IN4 |
+| Tens coils | GPA4, GPA5, GPA6, GPA7 | ULN2003 #2 IN1, IN2, IN3, IN4 |
+| Ones coils | GPB0, GPB1, GPB2, GPB3 | ULN2003 #3 IN1, IN2, IN3, IN4 |
+| Hundreds Hall output | GPB4 | Hundreds Hall sensor OUT |
+| Tens Hall output | GPB5 | Tens Hall sensor OUT |
+| Ones Hall output | GPB6 | Ones Hall sensor OUT |
+| Spare input | GPB7 | Leave unconnected |
 
-Expander power at 3.3 V, motor/ULN2003 power at regulated 5 V, Hall VCC at 5 V, common ground. The current expander address is confirmed as `0x27`; do not change the address straps without updating the configuration. The prior proposal uses MCP23017 internal pull-ups for open-collector Hall outputs, to 3.3 V, with no external resistor. Verify that exact A3144 devices/modules have no onboard pull-up to 5 V and that expander pull-ups are adequate with wire length and motor noise; external 3.3 V pull-ups may be necessary. Never feed 5 V logic into the ESP32/MCP23017 powered at 3.3 V. Verify ULN2003 module input thresholds with 3.3 V signaling, flyback diode COM wiring, and power ground. Do not connect independent USB and 5 V sources in a way that backfeeds either; follow board power documentation.
+### CrowPanel to MCP23017
+
+| CrowPanel | MCP23017 | Purpose |
+|---|---|---|
+| IO9 | SDA | I²C data |
+| IO15 | SCL | I²C clock |
+| 3V3 | VCC | MCP23017 logic supply |
+| GND | GND | Common logic ground |
+
+The MCP23017 address straps A0, A1 and A2 are pulled high, giving address
+`0x27`. Connect RESET and INTA/INTB only if the module-specific design later
+requires them; the current firmware does not use those pins.
+
+### MCP23017 to ULN2003 driver modules
+
+Use one ULN2003 module per motor. The motor plugs into the module's keyed
+five-wire motor socket; do not connect the five motor wires directly to the
+MCP23017.
+
+| Motor | ULN2003 IN1 | ULN2003 IN2 | ULN2003 IN3 | ULN2003 IN4 |
+|---|---|---|---|---|
+| Hundreds | GPA0 | GPA1 | GPA2 | GPA3 |
+| Tens | GPA4 | GPA5 | GPA6 | GPA7 |
+| Ones | GPB0 | GPB1 | GPB2 | GPB3 |
+
+For each ULN2003 module:
+
+- Connect its motor supply input to regulated **5 V**.
+- Connect its GND to the common ground.
+- Connect IN1–IN4 exactly as shown above.
+- Connect the motor only to the module's motor socket.
+- If the particular module exposes a ULN2003 COM/flyback terminal, connect it
+  to the motor supply positive as specified by that module. Do not assume a
+  terminal exists if the board does not label one.
+
+The MCP23017's 3.3 V GPIO output must be accepted by the ULN2003 input stage;
+do not add a 5 V pull-up to any MCP23017 GPIO.
+
+### Hall sensor connections
+
+| Sensor | VCC | GND | OUT |
+|---|---|---|---|
+| Hundreds Hall | Sensor-rated supply | Common ground | GPB4 |
+| Tens Hall | Sensor-rated supply | Common ground | GPB5 |
+| Ones Hall | Sensor-rated supply | Common ground | GPB6 |
+
+The firmware expects an active-low, open-collector Hall output. The MCP23017
+input pull-ups raise the signal to 3.3 V; when the magnet activates the sensor,
+the output should pull the GPIO low. If an external pull-up is needed, it must
+go to **3.3 V**, never 5 V.
+
+The physical leg order of an A3144-style bare sensor depends on the exact
+package orientation and marking. Identify VCC, GND and OUT from the sensor's
+actual datasheet/marking; do not infer the order from the wire colors or from a
+different sensor batch. A Hall sensor/module powered from 5 V must still have
+an open-collector output pulled up only to 3.3 V at GPB4/5/6.
+
+### Power and ground rules
+
+- The ESP32/MCP23017 logic rail is **3.3 V**.
+- The ULN2003 motor rail is regulated **5 V**.
+- All ESP, MCP23017, ULN2003 and Hall-sensor grounds must be common.
+- Do not feed 5 V into the CrowPanel 3V3 header or MCP23017 VCC.
+- Do not power the motor coils from the ESP32 or MCP23017.
+- Avoid connecting independent USB and 5 V sources in a way that backfeeds
+  either supply; use the CrowPanel's documented power input.
+- Verify the 5 V rail does not droop when a motor starts and keep motor wiring
+  separate from sensitive I²C wiring where practical.
 
 IO8/IO9 must be checked against exact board schematic and E Ink, buttons, SD or other onboard peripheral use. Do not assume general-purpose ESP32-S3 pinout matches CrowPanel. Pin conflicts are a blocking issue. Panel SPI and busy/reset/DC/CS pins must be taken from the correct board revision and driver; none are finalized here.
 

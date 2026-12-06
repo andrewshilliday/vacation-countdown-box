@@ -124,8 +124,7 @@ class DeviceHttpService:
                     raise ValueError("unsupported maintenance action")
                 self.last_action = action
                 if action in ("home_all", "reconcile"):
-                    for index in range(3):
-                        self.motion.queue_manual(index, "home")
+                    self.motion.queue_home_all()
                 return self._json(200, self._maintenance_state())
             if path == "/api/artwork":
                 if self.artwork_store is None:
@@ -160,8 +159,14 @@ class DeviceHttpService:
         return artwork
 
     def _serve(self, client):
-        client.settimeout(0.05)
+        # Mobile browsers can split a small request across packets. A very
+        # short timeout here used to fall through to bytes.index() and return
+        # the misleading ``substring not found`` error.
+        client.settimeout(0.5)
         data = b""
+        marker = b"\r\n\r\n"
+        header_end = -1
+        content_length = 0
         try:
             while len(data) < 65536:
                 try:
@@ -171,16 +176,18 @@ class DeviceHttpService:
                 if not chunk:
                     break
                 data += chunk
-                if b"\r\n\r\n" in data:
-                    header_end = data.index(b"\r\n\r\n") + 4
+                marker_index = data.find(marker)
+                if marker_index >= 0:
+                    header_end = marker_index + len(marker)
                     headers = data[:header_end].decode("utf-8")
-                    content_length = 0
                     for line in headers.split("\r\n"):
                         if line.lower().startswith("content-length:"):
                             content_length = int(line.split(":", 1)[1].strip())
                     if len(data) >= header_end + content_length:
                         break
-            header_end = data.index(b"\r\n\r\n") + 4
+            if header_end < 0 or len(data) < header_end + content_length:
+                client.close()
+                return
             request_lines = data[:header_end].decode("utf-8").split("\r\n")
             method, path, _ = request_lines[0].split(" ", 2)
             body = data[header_end:]

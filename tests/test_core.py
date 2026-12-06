@@ -13,7 +13,7 @@ from firmware.display import (
     fit_text,
     preview_changed,
 )
-from firmware.motion import DEFAULT_STEPS_PER_REVOLUTION, FakeDrum, default_calibration, home_drum, reconcile_targets, seed_character_positions, target_steps
+from firmware.motion import DEFAULT_MOTOR_STEP_INTERVAL_MS, DEFAULT_STEPS_PER_REVOLUTION, FakeDrum, default_calibration, home_drum, reconcile_targets, seed_character_positions, target_steps
 from firmware.storage import StorageError, validate_calibration
 from tools.preview import build_preview_html, svg_preview
 
@@ -118,6 +118,7 @@ def test_settings_have_prototype_defaults():
 
 def test_current_motor_configuration_uses_measured_revolution():
     assert default_calibration()["steps_per_revolution"] == DEFAULT_STEPS_PER_REVOLUTION == 2048
+    assert default_calibration()["step_interval_ms"] == DEFAULT_MOTOR_STEP_INTERVAL_MS == 2
 
 
 def test_motion_homes_from_active_hall_region_and_releases_coils():

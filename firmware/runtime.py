@@ -203,7 +203,7 @@ class FirmwareRuntime:
             "state": self._last_state,
         }
 
-    def run_forever(self, interval_ms=5):
+    def run_forever(self, interval_ms=1):
         """Run the fast loop; adapters remain responsible for I/O bounds."""
         while True:
             self.step()

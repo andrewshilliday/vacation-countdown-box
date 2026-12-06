@@ -17,7 +17,7 @@ are blocking I/O and peak heap use, not the calendar calculations.
 - Countdown evaluation can run once per fast service iteration, but the display
   and motors should only be scheduled when their inputs change. The prototype
   runtime uses a 5 ms cooperative loop so a motor adapter can meet an initial
-  8 ms step interval without requiring threads. Wi-Fi and MQTT housekeeping is
+  2 ms step interval without requiring threads. Wi-Fi and MQTT housekeeping is
   independently throttled to about 100 ms and must remain non-blocking. The
   motor adapter must schedule steps from elapsed time; it must not assume that
   one physical step occurs on every runtime iteration.

@@ -40,3 +40,38 @@ def test_enabled_motion_uses_forward_sequence_on_all_channels():
     assert expander._output_shadow["A"] == 0x99
     assert expander._output_shadow["B"] == 0x09
 
+
+def test_manual_steps_preserve_coil_phase_between_released_moves():
+    i2c = FakeI2C()
+    expander = MCP23017(i2c)
+    calibration = {"drum_%d" % index: default_calibration() for index in range(3)}
+    motion = MCP23017Motion(expander, calibration, clock=lambda: 0)
+    motion._manual_positions[0] = 0
+    motion._manual_desired[0] = 0
+
+    motion.queue_manual(0, "step", 1)
+    motion.poll(0)
+    phase_after_first_move = motion._phases[0]
+
+    motion.queue_manual(0, "step", 1)
+    assert motion._maintenance_channel["phase"] == phase_after_first_move
+
+
+def test_manual_half_flap_rounding_does_not_drift_against_full_flap():
+    i2c = FakeI2C()
+    expander = MCP23017(i2c)
+    calibration = {"drum_%d" % index: default_calibration() for index in range(3)}
+    motion = MCP23017Motion(expander, calibration, clock=lambda: 0)
+    motion._manual_positions[0] = 0
+    motion._manual_desired[0] = 0
+
+    motion.queue_manual(0, "advance_half_flap")
+    assert motion._maintenance_channel["manual_remaining"] == 85
+    for now in range(0, 200, 2):
+        motion.poll(now)
+        if not motion.maintenance_active:
+            break
+
+    motion.queue_manual(0, "advance_half_flap")
+    assert motion._maintenance_channel["manual_remaining"] == 86
+

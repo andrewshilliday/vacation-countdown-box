@@ -4,7 +4,10 @@ from firmware.config import CHARACTER_IDS
 
 DEFAULT_STAGGER_MS = 200
 DEFAULT_HOMING_LIMIT_STEPS = 8192
-DEFAULT_MOTOR_STEP_INTERVAL_MS = 8
+# Two-coil full-step operation. The integrated runtime runs at 1 ms cadence;
+# 2 ms leaves margin below the motor's documented approximately 600 Hz no-load
+# limit while avoiding the much slower original prototype setting.
+DEFAULT_MOTOR_STEP_INTERVAL_MS = 2
 # Measured on the current 1:1 configuration using the two-coil full-step mode.
 # Treat this as provisional until each drum is measured independently.
 DEFAULT_STEPS_PER_REVOLUTION = 2048
