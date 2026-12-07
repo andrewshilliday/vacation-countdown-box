@@ -55,6 +55,7 @@ class DeviceHttpService:
                 "drum_%d" % index: self.motion.maintenance_status(index)
                 for index in range(3)
             },
+            "motion_active": self.motion.maintenance_active,
             "last_action": self.last_action,
         }
 
@@ -120,7 +121,17 @@ class DeviceHttpService:
                 return self._json(200, self._calibration_action(parts[3], parts[4], payload))
             if path.startswith("/api/maintenance/actions/"):
                 action = path.rsplit("/", 1)[1]
-                if action not in ("home_all", "test_display", "reconcile"):
+                if action == "position_test":
+                    drums = payload.get("drums")
+                    if not isinstance(drums, list):
+                        raise ValueError("drums must be a list")
+                    drum_indexes = []
+                    for drum in drums:
+                        if drum not in ("drum_0", "drum_1", "drum_2"):
+                            raise ValueError("invalid drum")
+                        drum_indexes.append(("drum_0", "drum_1", "drum_2").index(drum))
+                    self.motion.queue_position_test(drum_indexes, payload.get("delay_ms", 1000))
+                elif action not in ("home_all", "test_display", "reconcile"):
                     raise ValueError("unsupported maintenance action")
                 self.last_action = action
                 if action in ("home_all", "reconcile"):

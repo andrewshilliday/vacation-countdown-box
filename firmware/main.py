@@ -76,6 +76,7 @@ def _create_runtime():
             "value": FontFamily(BITMAP_DIR, "plex-bold", (26, 19, 18, 17, 16, 14, 13, 12, 11, 10)),
         },
         artwork_store,
+        "/recovery",
     )
     return FirmwareRuntime(
         controller,
