@@ -116,6 +116,21 @@ class EinkRenderer:
         self.artwork_store = artwork_store
         self.recovery_dir = recovery_dir
         self._last_model = None
+        self._last_frame = None
+
+    def pbm(self):
+        """Return the last rendered framebuffer as a P4 PBM bitmap."""
+        if self._last_frame is None:
+            return None
+        row_bytes = (DISPLAY_WIDTH + 7) // 8
+        output = bytearray()
+        for offset in range(0, len(self._last_frame), row_bytes):
+            for value in self._last_frame[offset:offset + row_bytes]:
+                reversed_value = 0
+                for bit in range(8):
+                    reversed_value = (reversed_value << 1) | ((value >> bit) & 1)
+                output.append(reversed_value)
+        return b"P4\n%d %d\n" % (DISPLAY_WIDTH, DISPLAY_HEIGHT) + bytes(output)
 
     def _text(self, framebuffer, font, text, x, baseline, black=True, width=None, role=None):
         if text:
@@ -179,6 +194,7 @@ class EinkRenderer:
         else:
             self._text(framebuffer, self.data_font, "ROUTE", 474, 215, True, 299, "label")
         self.panel.update(bytes(framebuffer.data))
+        self._last_frame = bytes(framebuffer.data)
         self._last_model = visible_model
         return True
 
@@ -218,5 +234,6 @@ class EinkRenderer:
                 self._text(framebuffer, self.data_font, recovery["message"], 24, 104, True, 390, "label")
                 self._text(framebuffer, self.data_font, recovery["detail"], 24, 145, True, 390, "value")
         self.panel.update(bytes(framebuffer.data))
+        self._last_frame = bytes(framebuffer.data)
         self._last_model = visible_display_model(model)
         return True

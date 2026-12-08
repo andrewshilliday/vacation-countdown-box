@@ -25,7 +25,7 @@
   <main>
     <div class="topbar"><span>Vacation Countdown · front-face simulator</span><span><a href="/clock?recovery=1">Wi-Fi recovery preview</a> · <a href="/">Configuration</a></span></div>
     <section class="case" aria-label="Simulated countdown clock">
-      <img class="epaper" id="epaper" src="/api/epaper.png" alt="E Ink display preview">
+      <img class="epaper" id="epaper" src="/api/epaper.pbm" alt="E Ink display preview">
       <div class="drum-deck">
         <div><div class="drum-label">HUNDREDS</div><div class="drum-window"><div class="drum" id="drum-0">blank</div></div></div>
         <div><div class="drum-label">TENS</div><div class="drum-window"><div class="drum" id="drum-1">blank</div></div></div>
@@ -39,7 +39,7 @@
     const text=(id,value)=>{byId(id).textContent=value||'';};
     function render(d){
       const recovery=new URLSearchParams(location.search).has('recovery');
-      byId('epaper').src=recovery?`/api/epaper.png?recovery=1&${Date.now()}`:`/api/epaper.svg?${Date.now()}`;
+      byId('epaper').src=recovery?`/api/epaper.png?recovery=1&${Date.now()}`:`/api/epaper.pbm?${Date.now()}`;
       d.target.forEach((value,i)=>{const el=byId('drum-'+i); el.textContent=value==='blank'?'—':value; el.classList.toggle('blank',value==='blank');});
       text('caption',recovery?'Wi-Fi recovery display preview':`${d.state} · target ${d.target.join('')} · ${d.motion_pending?'movement pending':'position settled'}`);
     }

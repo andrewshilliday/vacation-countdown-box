@@ -160,6 +160,11 @@ class DeviceHttpService:
                 return self._json(200, status)
             if path == "/api/epaper.svg":
                 return 200, "image/svg+xml", self._display_svg()
+            if path == "/api/epaper.pbm":
+                bitmap = self.display.pbm() if self.display is not None and hasattr(self.display, "pbm") else None
+                if bitmap is None:
+                    return self._json(404, {"error": "no rendered display frame"})
+                return 200, "image/x-portable-bitmap", bitmap
             if path == "/api/diagnostics/log":
                 try:
                     with open("/runtime.log", "rb") as handle:
