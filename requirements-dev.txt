@@ -2,3 +2,4 @@
 mpremote
 esptool
 pytest
+qrcode

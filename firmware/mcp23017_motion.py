@@ -5,7 +5,7 @@ try:
 except ImportError:  # pragma: no cover - desktop tests inject a clock
     import time as _time
 
-from firmware.motion import target_steps
+from firmware.motion import DEFAULT_MOTOR_STEP_INTERVAL_MS, target_steps
 
 
 FORWARD_FULL_STEP_SEQUENCE = (0x09, 0x0C, 0x06, 0x03)
@@ -46,6 +46,11 @@ class MCP23017Motion:
         self._maintenance_active = False
         self._maintenance_channel = None
         self._maintenance_queue = []
+        self._maintenance_next_start = None
+        self._maintenance_delay_ms = 0
+        self._maintenance_batches = []
+        self._maintenance_channels = []
+        self._maintenance_active_drums = []
         self._maintenance_drum = None
         self._manual_positions = [None, None, None]
         self._manual_desired = [None, None, None]
@@ -64,9 +69,23 @@ class MCP23017Motion:
         return {
             "current_position": self._manual_positions[drum],
             "homed": self._manual_positions[drum] is not None,
-            "active": self._maintenance_drum == drum,
+            "active": drum in self._maintenance_active_drums,
             "active_drum": self._maintenance_drum,
         }
+
+    @property
+    def operation_state(self):
+        if self._fault is not None:
+            return "fault"
+        if self._maintenance_active:
+            if self._maintenance_channels and any(channel["phase_name"] in ("leave", "seek") for channel in self._maintenance_channels):
+                return "homing"
+            return "maintenance"
+        if self._active:
+            if any(channel["phase_name"] in ("leave", "seek") for channel in self._channels):
+                return "homing"
+            return "moving"
+        return "idle"
 
     def enable(self):
         self.enabled = True
@@ -80,6 +99,8 @@ class MCP23017Motion:
         if self._active or self._maintenance_active:
             raise RuntimeError("motion is already active")
         self._maintenance_queue = []
+        self._maintenance_next_start = None
+        self._maintenance_delay_ms = 0
         self._start_manual(drum, action, value)
 
     def queue_home_all(self):
@@ -87,7 +108,85 @@ class MCP23017Motion:
         if self._active or self._maintenance_active:
             raise RuntimeError("motion is already active")
         self._maintenance_queue = [(drum, "home", None) for drum in (1, 2)]
+        self._maintenance_next_start = None
+        self._maintenance_delay_ms = 0
         self._start_manual(0, "home")
+
+    def queue_position_test(self, drums, delay_ms=1000, animation=None):
+        """Sweep selected drums together through recorded positions."""
+        if self._active or self._maintenance_active:
+            raise RuntimeError("motion is already active")
+        if not drums:
+            raise ValueError("select at least one drum")
+        delay_ms = int(delay_ms)
+        if delay_ms < 0 or delay_ms > 60000:
+            raise ValueError("delay must be between 0 and 60000 milliseconds")
+        selected = sorted(set(int(drum) for drum in drums))
+        if any(drum < 0 or drum >= len(self.CHANNELS) for drum in selected):
+            raise ValueError("invalid drum")
+        batches = []
+        for drum in selected:
+            if self._manual_positions[drum] is None:
+                raise ValueError("home each selected drum before running the position test")
+        orders = [self.calibration["drum_%d" % drum].get("character_order", ()) for drum in selected]
+        if any(len(order) != len(orders[0]) for order in orders):
+            raise ValueError("selected drums must have matching character counts")
+        for position_index in range(len(orders[0])):
+            batch = []
+            for selected_index, drum in enumerate(selected):
+                calibration = self.calibration["drum_%d" % drum]
+                positions = calibration.get("character_positions", {})
+                character = orders[selected_index][position_index]
+                if not isinstance(positions.get(character), int):
+                    raise ValueError("calibrate every character before running the position test")
+                batch.append((drum, "go", character))
+            batches.append(batch)
+        self._maintenance_batches = batches
+        self._maintenance_queue = []
+        self._maintenance_next_start = None
+        self._maintenance_delay_ms = delay_ms
+        self._start_manual_batch(batches.pop(0), 0)
+
+    def queue_target(self, target, rehome=False, animation=None):
+        """Move all drums to a calibrated target, optionally homing first."""
+        if self._active or self._maintenance_active:
+            raise RuntimeError("motion is already active")
+        if len(target) != len(self.CHANNELS):
+            raise ValueError("target must contain three characters")
+        for drum, character in enumerate(target):
+            calibration = self.calibration["drum_%d" % drum]
+            if character not in calibration.get("character_positions", {}):
+                raise ValueError("target contains an invalid character")
+            if not rehome and self._manual_positions[drum] is None:
+                raise ValueError("home all drums first or select rehome first")
+            if not isinstance(calibration["character_positions"].get(character), int):
+                raise ValueError("calibrate every target character before moving")
+        animation = animation or {"style": "sequential", "stagger_ms": 200}
+        style = animation.get("style", "sequential")
+        stagger_ms = int(animation.get("stagger_ms", 200)) if style == "staggered" else 0
+        batches = []
+        if rehome:
+            home_items = [(drum, "home", None) for drum in range(3)]
+            batches.extend([[(item[0], item[1], item[2])] for item in home_items] if style == "sequential" else [home_items])
+        target_items = [(drum, "go", target[drum]) for drum in range(3)]
+        batches.extend([[(item[0], item[1], item[2])] for item in target_items] if style == "sequential" else [target_items])
+        self._maintenance_batches = batches
+        self._maintenance_queue = []
+        self._maintenance_next_start = None
+        self._maintenance_delay_ms = 0
+        self._start_manual_batch(batches.pop(0), stagger_ms)
+
+    def _start_manual_batch(self, batch, stagger_ms=0):
+        self._maintenance_channels = []
+        self._maintenance_active_drums = [item[0] for item in batch]
+        now_ms = self.clock()
+        for index, (drum, action, value) in enumerate(batch):
+            self._start_manual(drum, action, value)
+            channel = self._maintenance_channel
+            channel["next_start"] = now_ms + index * stagger_ms
+            self._maintenance_channels.append(channel)
+        self._maintenance_channel = None
+        self._maintenance_active = True
 
     def _start_manual(self, drum, action, value=None):
         if drum < 0 or drum >= len(self.CHANNELS):
@@ -104,7 +203,7 @@ class MCP23017Motion:
                 "phase": self._phases[drum],
                 "steps": 0,
                 "limit": calibration.get("homing_limit_steps", revolution * 4),
-                "interval": calibration.get("step_interval_ms", 2),
+                "interval": calibration.get("step_interval_ms", DEFAULT_MOTOR_STEP_INTERVAL_MS),
                 "last_step": None,
                 "previous_hall": hall,
                 "phase_name": "leave" if hall else "seek",
@@ -148,8 +247,11 @@ class MCP23017Motion:
         self._maintenance_channel = channel
         self._maintenance_active = True
         self._maintenance_drum = drum
+        self._maintenance_active_drums = [drum]
 
     def _poll_manual(self, channel, now_ms):
+        if now_ms < channel.get("next_start", now_ms):
+            return False
         if channel["last_step"] is not None and _elapsed(now_ms, channel["last_step"]) < channel["interval"]:
             return False
         if channel["phase_name"] in ("leave", "seek"):
@@ -218,7 +320,7 @@ class MCP23017Motion:
                 "phase": self._phases[index],
                 "steps": 0,
                 "limit": calibration.get("homing_limit_steps", revolution * 4),
-                "interval": calibration.get("step_interval_ms", 2),
+                "interval": calibration.get("step_interval_ms", DEFAULT_MOTOR_STEP_INTERVAL_MS),
                 "last_step": None,
                 "previous_hall": self._hall_active(channel),
                 "phase_name": "leave" if self._hall_active(channel) else "seek",
@@ -258,6 +360,10 @@ class MCP23017Motion:
             elif channel["phase_name"] == "seek" and current_hall and not channel["previous_hall"]:
                 channel["phase_name"] = "target"
                 channel["steps"] = 0
+                # Automatic homing establishes the same reference position
+                # used by the maintenance UI for subsequent manual targets.
+                self._manual_positions[channel["drum"]] = 0
+                self._manual_desired[channel["drum"]] = 0
                 channel["target_steps"] = target_steps(channel["calibration"], channel["target"])
             channel["previous_hall"] = current_hall
             channel["last_step"] = now_ms
@@ -269,21 +375,64 @@ class MCP23017Motion:
         self._step(channel)
         channel["last_step"] = now_ms
         channel["target_steps"] -= 1
-        return channel["target_steps"] <= 0
+        complete = channel["target_steps"] <= 0
+        if complete:
+            position = channel["calibration"].get("character_positions", {}).get(channel["target"])
+            if isinstance(position, int):
+                self._manual_positions[channel["drum"]] = position
+                self._manual_desired[channel["drum"]] = position
+        return complete
 
     def poll(self, now_ms=None):
         if self._maintenance_active:
             now_ms = self.clock() if now_ms is None else now_ms
             try:
+                if self._maintenance_channels:
+                    complete = True
+                    for channel in self._maintenance_channels:
+                        if not self._poll_manual(channel, now_ms):
+                            complete = False
+                    if complete:
+                        self._maintenance_channels = []
+                        self._release_all()
+                        if self._maintenance_batches:
+                            self._maintenance_next_start = now_ms + self._maintenance_delay_ms
+                        else:
+                            self._maintenance_active = False
+                            self._maintenance_channel = None
+                            self._maintenance_drum = None
+                            self._maintenance_active_drums = []
+                    return not self._maintenance_active
+                if self._maintenance_batches:
+                    if self._maintenance_next_start is not None and now_ms < self._maintenance_next_start:
+                        return False
+                    next_batch = self._maintenance_batches.pop(0)
+                    self._maintenance_next_start = None
+                    self._start_manual_batch(next_batch, 0)
+                    return False
+                if self._maintenance_channel is None:
+                    if self._maintenance_queue and (
+                        self._maintenance_next_start is None or now_ms >= self._maintenance_next_start
+                    ):
+                        next_drum, next_action, next_value = self._maintenance_queue.pop(0)
+                        self._start_manual(next_drum, next_action, next_value)
+                        return False
+                    if self._maintenance_queue:
+                        return False
+                    self._maintenance_active = False
+                    self._maintenance_next_start = None
+                    self._maintenance_active_drums = []
+                    return True
                 complete = self._poll_manual(self._maintenance_channel, now_ms)
                 if complete:
                     self._maintenance_active = False
                     self._maintenance_channel = None
                     self._maintenance_drum = None
+                    self._maintenance_active_drums = []
                     self._release_all()
                     if self._maintenance_queue:
-                        next_drum, next_action, next_value = self._maintenance_queue.pop(0)
-                        self._start_manual(next_drum, next_action, next_value)
+                        self._maintenance_next_start = now_ms + self._maintenance_delay_ms
+                        self._maintenance_active = True
                         return False
                 return complete
             except Exception as error:
@@ -291,7 +440,9 @@ class MCP23017Motion:
                 self._maintenance_active = False
                 self._maintenance_channel = None
                 self._maintenance_queue = []
+                self._maintenance_next_start = None
                 self._maintenance_drum = None
+                self._maintenance_active_drums = []
                 self._release_all()
                 raise
         if not self._active:

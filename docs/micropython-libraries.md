@@ -1,41 +1,27 @@
-# MicroPython library choices
+# MicroPython library boundary
 
-The firmware keeps application rules portable and puts MicroPython-specific
-dependencies behind small adapters. This is appropriate for the prototype:
-the device uses the platform libraries where they reduce code and memory, but
-the desktop simulator does not need to install them.
+The firmware keeps application rules portable and isolates board-specific
+MicroPython APIs behind small adapters.
 
-## Selected libraries
+## Runtime libraries
 
-- `framebuf` is used when available for the native 1-bit framebuffer. The
-  renderer keeps its existing wrapper so desktop tests and custom bitmap fonts
-  continue to work. `MONO_HLSB` matches the PBM row-byte convention used by
-  uploaded artwork.
-- `machine.SPI`, `machine.Pin`, and (if needed by the final board driver)
-  `machine.I2C` are the intended hardware primitives. Chip-select and other
-  control pins remain explicit in the panel/expander adapters.
-- `network.WLAN` is used by the existing Wi-Fi adapter. Credentials and
-  recovery-AP behavior remain application policy rather than being spread
-  through the web or MQTT layers.
-- `umqtt.simple` is wrapped by `UmqttTransport`. The application calls the
-  transport's small interface, and the runtime polls `check_msg()` so MQTT
-  servicing stays cooperative. Reconnect and availability behavior remains in
-  the application/runtime boundary rather than depending on a particular
-  client implementation.
+- `machine.Pin`, `machine.I2C` and `machine.SPI` provide GPIO, MCP23017 and
+  CrowPanel panel access.
+- `framebuf` provides the native packed one-bit framebuffer when available.
+- `network.WLAN` provides station connection and the recovery access point.
+- `ntptime` supplies network time synchronization; `firmware/ny_time.py`
+  applies the supported `America/New_York` local-time rules.
+- `umqtt.simple` is isolated behind `mqtt_transport.py`; the runtime polls it
+  cooperatively.
+- `utime`/`time` provide monotonic scheduling through the runtime adapter.
 
-## Deferred or intentionally avoided
+## Deliberate constraints
 
-- `uasyncio` is not required yet. The current poll-based runtime is smaller and
-  easier to exercise on the desktop; it can be introduced if real hardware
-  timing or multiple network services make it worthwhile.
-- `ntptime` is not wired in yet. The prototype will synchronize the RTC in UTC,
-  then apply the explicitly supported `America/New_York` rules in the platform
-  time adapter. A downloaded IANA timezone database is a future open-source
-  enhancement, not a prototype dependency.
-- Pillow, OpenCV, LVGL, and desktop E Ink libraries are not firmware
-  dependencies. Artwork is converted to bounded 1-bit PBM before upload, and
-  the final SSD1683 panel driver will be board-specific.
+The ESP32 does not parse TTF files, use Pillow, OpenCV or LVGL, or download a
+timezone database. Fonts are pre-generated bitmap assets and artwork is
+bounded one-bit PBM. QR codes for Wi-Fi recovery are generated on the desktop
+and copied as static PBM assets; the device does not need a QR library.
 
-The exact CrowPanel board revision, pin mapping, dual-controller waveform and
-orientation must still be verified before selecting or energizing a concrete
-panel driver.
+The poll-based runtime is intentionally used instead of threads or
+`uasyncio`. Network servicing, HTTP parsing, MQTT servicing, motor stepping and
+E Ink updates must remain bounded and owned by their respective adapters.

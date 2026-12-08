@@ -60,6 +60,46 @@ class FrameBuffer:
             for column, black in enumerate(pixels):
                 self.pixel(x + column, y + row, black)
 
+    def pbm(self, data, x, y):
+        """Draw a small generic P1/P4 PBM without desktop image libraries."""
+        header, offset = _pbm_header(data)
+        width, height = int(header[1]), int(header[2])
+        if header[0] == b"P1":
+            values = b"".join(data[offset:].split())
+            for row in range(height):
+                for column in range(width):
+                    self.pixel(x + column, y + row, values[row * width + column] == 49)
+            return
+        row_bytes = (width + 7) // 8
+        payload = data[offset:]
+        for row in range(height):
+            for column in range(width):
+                byte = payload[row * row_bytes + column // 8]
+                self.pixel(x + column, y + row, bool(byte & (1 << (7 - column % 8))))
+
+
+def _pbm_header(data):
+    tokens = []
+    index = 0
+    while index < len(data) and len(tokens) < 3:
+        while index < len(data) and data[index] in b" \t\r\n":
+            index += 1
+        if index < len(data) and data[index:index + 1] == b"#":
+            end = data.find(b"\n", index)
+            index = len(data) if end < 0 else end + 1
+            continue
+        start = index
+        while index < len(data) and data[index] not in b" \t\r\n":
+            index += 1
+        tokens.append(data[start:index])
+    if len(tokens) != 3 or tokens[0] not in (b"P1", b"P4"):
+        raise ValueError("invalid recovery PBM")
+    if index < len(data) and data[index:index + 2] == b"\r\n":
+        index += 2
+    elif index < len(data) and data[index] in b" \t\r\n":
+        index += 1
+    return tokens, index
+
 
 class EinkRenderer:
     """Render using injected bitmap fonts and a verified panel adapter.
@@ -69,11 +109,12 @@ class EinkRenderer:
     Barlow/Plex bitmap conversion be tested independently.
     """
 
-    def __init__(self, panel, primary_font, data_font, artwork_store=None):
+    def __init__(self, panel, primary_font, data_font, artwork_store=None, recovery_dir=None):
         self.panel = panel
         self.primary_font = primary_font
         self.data_font = data_font
         self.artwork_store = artwork_store
+        self.recovery_dir = recovery_dir
         self._last_model = None
 
     def _text(self, framebuffer, font, text, x, baseline, black=True, width=None, role=None):
@@ -84,6 +125,16 @@ class EinkRenderer:
             if width is not None and hasattr(font, "fit"):
                 font, text = font.fit(text, width)
             font.draw(framebuffer, text, x, baseline, black)
+
+    def _centered_text(self, framebuffer, font, text, x, baseline, width, black=True, role=None):
+        if not text:
+            return
+        if role is not None and isinstance(font, dict):
+            font = font.get(role, font.get("default"))
+        if hasattr(font, "fit"):
+            font, text = font.fit(str(text), width)
+        text_width = font.measure(text) if hasattr(font, "measure") else 0
+        font.draw(framebuffer, text, x + max(0, (width - text_width) // 2), baseline, black)
 
     def force_refresh(self):
         """Invalidate the cached visible model for a diagnostic refresh."""
@@ -96,6 +147,8 @@ class EinkRenderer:
         framebuffer = FrameBuffer(model["width"], model["height"])
         framebuffer.clear()
         content = model["content"]
+        if model.get("state") == "wifi_setup":
+            return self._render_recovery(framebuffer, model, content)
         framebuffer.rect(0, 0, model["width"], 44, True)
         self._text(framebuffer, self.primary_font, content["branding"], 66, 30, False, 504, "branding")
         self._text(framebuffer, self.data_font, content["status"], 570, 29, False, 202, "status")
@@ -127,4 +180,43 @@ class EinkRenderer:
             self._text(framebuffer, self.data_font, "ROUTE", 474, 215, True, 299, "label")
         self.panel.update(bytes(framebuffer.data))
         self._last_model = visible_model
+        return True
+
+    def _load_recovery(self, name):
+        if not self.recovery_dir or not name:
+            return None
+        try:
+            with open(self.recovery_dir + "/" + name, "rb") as handle:
+                return handle.read()
+        except OSError:
+            return None
+
+    def _render_recovery(self, framebuffer, model, content):
+        recovery = content["recovery"]
+        framebuffer.rect(0, 0, model["width"], 44, True)
+        self._text(framebuffer, self.primary_font, content["branding"], 66, 30, False, 504, "branding")
+        self._text(framebuffer, self.data_font, content["status"], 570, 29, False, 202, "status")
+        if recovery["ap_enabled"]:
+            self._text(framebuffer, self.data_font, "CONNECT TO WI-FI", 24, 78, True, 390, "label")
+            self._text(framebuffer, self.primary_font, recovery["ssid"], 24, 116, True, 390, "subtitle")
+            self._text(framebuffer, self.data_font, "OPEN SETTINGS", 24, 153, True, 390, "label")
+            self._text(framebuffer, self.data_font, recovery["url"], 24, 184, True, 390, "value")
+            self._text(framebuffer, self.data_font, "Use the QR codes or enter the address above.", 24, 216, True, 390, "value")
+            wifi = self._load_recovery(recovery["wifi_qr"])
+            url = self._load_recovery(recovery["url_qr"])
+            if wifi:
+                framebuffer.pbm(wifi, 460, 55)
+            if url:
+                framebuffer.pbm(url, 620, 55)
+            self._centered_text(framebuffer, self.data_font, "WI-FI", 460, 215, 148, True, "label")
+            self._centered_text(framebuffer, self.data_font, "SETTINGS", 620, 215, 148, True, "label")
+        else:
+            if recovery.get("startup_ip"):
+                self._text(framebuffer, self.data_font, "DEVICE IP", 24, 104, True, 390, "label")
+                self._text(framebuffer, self.data_font, recovery["startup_ip"], 24, 145, True, 390, "value")
+            else:
+                self._text(framebuffer, self.data_font, recovery["message"], 24, 104, True, 390, "label")
+                self._text(framebuffer, self.data_font, recovery["detail"], 24, 145, True, 390, "value")
+        self.panel.update(bytes(framebuffer.data))
+        self._last_model = visible_display_model(model)
         return True

@@ -14,15 +14,19 @@ except ImportError:  # pragma: no cover
 
 from firmware.artwork import BUILTIN_ARTWORKS, ArtworkError
 from firmware.motion import seed_character_positions
+from firmware.config import parse_manual_target
 
 
 class DeviceHttpService:
-    def __init__(self, application, wifi_service, maintenance_store, motion, artwork_store=None, root="/web"):
+    def __init__(self, application, wifi_service, maintenance_store, motion, artwork_store=None, root="/web", time_provider=None, time_store=None):
         self.application = application
         self.wifi_service = wifi_service
         self.maintenance_store = maintenance_store
         self.motion = motion
         self.artwork_store = artwork_store
+        self.time_provider = time_provider
+        self.time_store = time_store
+        self.display = None
         self.root = root
         self.maintenance = maintenance_store.load()["calibration"]
         self.last_action = None
@@ -31,6 +35,9 @@ class DeviceHttpService:
         self.server.bind(("0.0.0.0", 80))
         self.server.listen(1)
         self.server.setblocking(False)
+
+    def set_display(self, display):
+        self.display = display
 
     def _json(self, status, value):
         return status, "application/json", json.dumps(value).encode("utf-8")
@@ -43,9 +50,25 @@ class DeviceHttpService:
             return self._json(404, {"error": "not found"})
 
     def _state(self):
-        return self.application.snapshot()
+        state = self.application.snapshot()
+        state["motion"] = {
+            "operation_state": getattr(self.motion, "operation_state", "unknown"),
+            "maintenance_active": self.motion.maintenance_active,
+            "available": getattr(self.motion, "available", False),
+        }
+        return state
 
     def _maintenance_state(self):
+        readiness = {}
+        for index in range(3):
+            calibration = self.maintenance["drum_%d" % index]
+            positions = calibration.get("character_positions", {})
+            readiness["drum_%d" % index] = {
+                "homed": self.motion.maintenance_status(index)["homed"],
+                "steps_per_revolution": calibration.get("steps_per_revolution"),
+                "blank_recorded": isinstance(positions.get("blank"), int),
+                "positions_recorded": all(isinstance(positions.get(character), int) for character in calibration.get("character_order", ())),
+            }
         return {
             "simulation": False,
             "hardware_verified": False,
@@ -56,6 +79,8 @@ class DeviceHttpService:
                 for index in range(3)
             },
             "motion_active": self.motion.maintenance_active,
+            "operation_state": getattr(self.motion, "operation_state", "unknown"),
+            "readiness": readiness,
             "last_action": self.last_action,
         }
 
@@ -94,12 +119,26 @@ class DeviceHttpService:
                 return self._file(200, "index.html", "text/html; charset=utf-8")
             if path in ("/clock", "/clock.html"):
                 return self._file(200, "clock.html", "text/html; charset=utf-8")
-            if path in ("/settings", "/maintenance"):
-                return self._file(200, "maintenance.html", "text/html; charset=utf-8")
+            if path == "/settings":
+                return self._file(200, "settings.html", "text/html; charset=utf-8")
             if path == "/api/state":
                 return self._json(200, self._state())
             if path == "/api/network":
-                return self._json(200, self.wifi_service.status())
+                status = self.wifi_service.status()
+                if self.time_provider is not None and hasattr(self.time_provider, "status"):
+                    status["time"] = self.time_provider.status()
+                if self.time_store is not None:
+                    status["manual_epoch"] = self.time_store.load()
+                return self._json(200, status)
+            if path == "/api/time":
+                status = self.time_provider.status() if self.time_provider is not None and hasattr(self.time_provider, "status") else {}
+                try:
+                    current = self.time_provider.now() if self.time_provider is not None else None
+                except Exception as error:
+                    current = None
+                    status["error"] = str(error)
+                status["current"] = current
+                return self._json(200, status)
             if path == "/api/maintenance":
                 return self._json(200, self._maintenance_state())
             if path == "/api/display":
@@ -130,12 +169,20 @@ class DeviceHttpService:
                         if drum not in ("drum_0", "drum_1", "drum_2"):
                             raise ValueError("invalid drum")
                         drum_indexes.append(("drum_0", "drum_1", "drum_2").index(drum))
-                    self.motion.queue_position_test(drum_indexes, payload.get("delay_ms", 1000))
+                    animation = (self.application.snapshot().get("settings") or {}).get("animation")
+                    self.motion.queue_position_test(drum_indexes, payload.get("delay_ms", 1000), animation)
+                elif action == "go_target":
+                    animation = (self.application.snapshot().get("settings") or {}).get("animation")
+                    self.motion.queue_target(parse_manual_target(payload.get("target")), bool(payload.get("rehome")), animation)
+                elif action == "test_display":
+                    if self.display is not None and hasattr(self.display, "force_refresh"):
+                        self.display.force_refresh()
+                    self.application.request_action("refresh_display")
                 elif action not in ("home_all", "test_display", "reconcile"):
                     raise ValueError("unsupported maintenance action")
                 self.last_action = action
                 if action in ("home_all", "reconcile"):
-                    self.motion.queue_home_all()
+                    self.application.request_action("home_and_refresh")
                 return self._json(200, self._maintenance_state())
             if path == "/api/artwork":
                 if self.artwork_store is None:
@@ -153,9 +200,19 @@ class DeviceHttpService:
             if path == "/api/vacation":
                 return self._json(200, self.application.set_vacation(payload))
             if path == "/api/settings":
-                return self._json(200, self.application.set_settings(payload))
+                result = self.application.set_settings(payload)
+                self.wifi_service.set_hostname(result["settings"]["hostname"])
+                return self._json(200, result)
             if path == "/api/network":
                 return self._json(200, self.wifi_service.configure(payload))
+            if path == "/api/time":
+                if self.time_provider is None or not hasattr(self.time_provider, "set_epoch"):
+                    raise ValueError("manual time is unavailable")
+                epoch = payload.get("epoch")
+                result = self.time_provider.set_epoch(epoch)
+                if self.time_store is not None:
+                    self.time_store.save(epoch)
+                return self._json(200, result)
             if path == "/api/maintenance/calibration":
                 self.maintenance = self.maintenance_store.save_calibration(payload)["calibration"]
                 self.motion.calibration = self.maintenance

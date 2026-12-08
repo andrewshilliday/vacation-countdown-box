@@ -1,10 +1,12 @@
-"""Display model shared by the future device renderer and browser preview."""
+"""Display model shared by the device renderer and browser simulator."""
 
 DISPLAY_WIDTH = 792
 DISPLAY_HEIGHT = 272
 DISPLAY_PALETTE = ("black", "white")
 PRIMARY_FONT = "Barlow Condensed"
 DATA_FONT = "IBM Plex Mono"
+RECOVERY_AP_SSID = "vacation-countdown-setup"
+RECOVERY_AP_URL = "http://192.168.4.1/settings"
 
 MONTH_NAMES = ("JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC")
 
@@ -157,6 +159,47 @@ def compose_display(state, vacation=None, countdown=None, settings=None):
     }
     model = display_model(state, vacation, countdown)
     model["content"] = content
+    return model
+
+
+def compose_recovery_display(
+    ap_enabled,
+    ssid=RECOVERY_AP_SSID,
+    url=RECOVERY_AP_URL,
+    wifi_state="connecting",
+    time_error=None,
+    startup_ip=None,
+):
+    """Build the transient E Ink screen used while Wi-Fi time is unavailable."""
+    ssid = ssid or RECOVERY_AP_SSID
+    url = url or RECOVERY_AP_URL
+    model = display_model("wifi_setup")
+    if ap_enabled:
+        status = "WIFI SETUP"
+        message = "CONNECT TO WI-FI"
+        detail = "OPEN SETTINGS TO CONFIGURE NETWORK"
+    elif wifi_state == "connected":
+        status = "TIME SYNC ERROR" if time_error else "SYNCING TIME"
+        message = "WAITING FOR NETWORK TIME"
+        detail = "CHECK INTERNET ACCESS" if time_error else "THIS MAY TAKE A MOMENT"
+    else:
+        status = "CONNECTING"
+        message = "WAITING FOR WI-FI"
+        detail = "SETUP NETWORK WILL APPEAR IF NEEDED"
+    model["content"] = {
+        "branding": "NEXT DEPARTURE",
+        "status": status,
+        "recovery": {
+            "ap_enabled": bool(ap_enabled),
+            "ssid": ssid,
+            "url": url,
+            "wifi_qr": "wifi.pbm" if ap_enabled else None,
+            "url_qr": "url.pbm" if ap_enabled else None,
+            "startup_ip": startup_ip,
+            "message": message,
+            "detail": detail,
+        },
+    }
     return model
 
 

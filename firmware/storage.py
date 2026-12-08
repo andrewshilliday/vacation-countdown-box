@@ -8,7 +8,7 @@ except ImportError:  # pragma: no cover - exercised by MicroPython instead
     import json
 
 from firmware.config import validate_settings, validate_vacation
-from firmware.config import CHARACTER_IDS
+from firmware.config import CHARACTER_IDS, DEFAULT_CHARACTER_ORDER
 from firmware.motion import DEFAULT_STEPS_PER_REVOLUTION, default_calibration
 
 
@@ -24,7 +24,7 @@ def validate_calibration(value):
         calibration = value.get(drum, default_calibration())
         if not isinstance(calibration, dict):
             raise StorageError(drum + " calibration must be an object")
-        order = calibration.get("character_order", list(CHARACTER_IDS))
+        order = calibration.get("character_order", list(DEFAULT_CHARACTER_ORDER))
         if not isinstance(order, list) or len(order) != len(CHARACTER_IDS) or set(order) != set(CHARACTER_IDS):
             raise StorageError(drum + " character order must contain each character exactly once")
         reference = calibration.get("reference_character", "blank")
@@ -35,7 +35,8 @@ def validate_calibration(value):
             raise StorageError(drum + " steps_per_revolution must be a positive integer or null")
         offset = calibration.get("signed_offset_steps", 0)
         limit = calibration.get("homing_limit_steps", 8192)
-        interval = calibration.get("step_interval_ms", 2)
+        interval = calibration.get("step_interval_ms", 5)
+        idle_position = calibration.get("idle_position_steps")
         positions = calibration.get("character_positions") or {character: None for character in CHARACTER_IDS}
         if not isinstance(positions, dict) or set(positions) != set(CHARACTER_IDS):
             raise StorageError(drum + " character positions must contain every character")
@@ -60,6 +61,8 @@ def validate_calibration(value):
             raise StorageError(drum + " homing_limit_steps must be positive")
         if isinstance(interval, bool) or not isinstance(interval, int) or interval <= 0:
             raise StorageError(drum + " step_interval_ms must be positive")
+        if idle_position is not None and (isinstance(idle_position, bool) or not isinstance(idle_position, int)):
+            raise StorageError(drum + " idle_position_steps must be an integer or null")
         normalized[drum] = {
             "character_order": list(order),
             "reference_character": reference,
@@ -67,6 +70,7 @@ def validate_calibration(value):
             "steps_per_revolution": revolution,
             "homing_limit_steps": limit,
             "step_interval_ms": interval,
+            "idle_position_steps": idle_position % revolution if idle_position is not None and revolution else idle_position,
             "character_positions": normalized_positions,
             "character_labels": normalized_labels,
         }
@@ -166,3 +170,37 @@ class MaintenanceStore:
         except OSError as error:
             raise StorageError("maintenance data could not be saved: " + str(error))
         return {"calibration": normalized["calibration"]}
+
+
+class TimeStore:
+    """Persist the last manually supplied UTC epoch as an offline fallback."""
+
+    def __init__(self, path):
+        self.path = path
+        self.temp_path = path + ".tmp"
+
+    def load(self):
+        try:
+            with open(self.path, "r") as handle:
+                value = json.loads(handle.read())
+            epoch = value.get("epoch") if isinstance(value, dict) else None
+            if isinstance(epoch, bool) or not isinstance(epoch, int) or epoch < 1704067200:
+                return None
+            return epoch
+        except (OSError, TypeError, ValueError):
+            return None
+
+    def save(self, epoch):
+        if isinstance(epoch, bool) or not isinstance(epoch, int) or epoch < 1704067200:
+            raise StorageError("manual time must be a valid UTC epoch")
+        with open(self.temp_path, "w") as handle:
+            handle.write(json.dumps({"epoch": epoch}))
+        if hasattr(os, "replace"):
+            os.replace(self.temp_path, self.path)
+        else:
+            try:
+                os.remove(self.path)
+            except OSError:
+                pass
+            os.rename(self.temp_path, self.path)
+        return {"epoch": epoch}

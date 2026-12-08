@@ -30,6 +30,7 @@ def _renderer(panel, artwork_store=None):
             "value": FontFamily("assets/fonts/bitmap", "plex-bold", (26, 19, 18, 17, 16, 14, 13, 12, 11, 10)),
         },
         artwork_store=artwork_store,
+        recovery_dir="assets/recovery",
     )
 
 

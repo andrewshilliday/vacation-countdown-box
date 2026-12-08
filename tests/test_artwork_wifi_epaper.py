@@ -9,7 +9,7 @@ from firmware.mqtt_transport import UmqttTransport
 from firmware.wifi_service import WifiService, validate_credentials
 from firmware.wifi_adapter import MicroPythonWifiAdapter
 from simulator.epaper_preview import render_png
-from firmware.display import compose_display
+from firmware.display import compose_display, compose_recovery_display
 
 
 def pbm():
@@ -109,6 +109,27 @@ def test_simulator_png_uses_authoritative_eink_renderer():
 
     assert png.startswith(b"\x89PNG\r\n\x1a\n")
     assert Image.open(BytesIO(png)).size == (792, 272)
+
+
+def test_recovery_display_contains_setup_instructions_and_qr_references():
+    model = compose_recovery_display(True)
+    recovery = model["content"]["recovery"]
+    assert model["state"] == "wifi_setup"
+    assert recovery["ssid"] == "vacation-countdown-setup"
+    assert recovery["url"] == "http://192.168.4.1/settings"
+    assert recovery["wifi_qr"] == "wifi.pbm"
+    assert recovery["url_qr"] == "url.pbm"
+
+
+def test_recovery_display_renders_static_qr_assets_through_shared_renderer():
+    png = render_png(compose_recovery_display(True))
+    assert Image.open(BytesIO(png)).size == (792, 272)
+
+
+def test_recovery_qr_assets_are_scaled_for_panel_scanning():
+    root = Path(__file__).parents[1]
+    assert (root / "assets" / "recovery" / "wifi.pbm").read_bytes().splitlines()[1] == b"148 148"
+    assert (root / "assets" / "recovery" / "url.pbm").read_bytes().splitlines()[1] == b"148 148"
 
 
 class FakeWifiAdapter:
@@ -215,6 +236,7 @@ def test_micropython_wifi_adapter_uses_station_and_ap_interfaces():
             self.active_state = False
             self.connected = False
             self.configured = None
+            self.ip_configuration = None
 
         def active(self, value=None):
             if value is not None:
@@ -230,6 +252,11 @@ def test_micropython_wifi_adapter_uses_station_and_ap_interfaces():
 
         def config(self, **kwargs):
             self.configured = kwargs
+
+        def ifconfig(self, value=None):
+            if value is not None:
+                self.ip_configuration = value
+            return self.ip_configuration
 
     class Network:
         STA_IF = 0
@@ -250,6 +277,7 @@ def test_micropython_wifi_adapter_uses_station_and_ap_interfaces():
     assert adapter.isconnected()
     adapter.start_ap()
     assert network.instances[1].configured["essid"] == "vacation-countdown-setup"
+    assert network.instances[1].ip_configuration[0] == "192.168.4.1"
 
 
 def test_umqtt_transport_adapts_wire_types_and_non_blocking_poll():

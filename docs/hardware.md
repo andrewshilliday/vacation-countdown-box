@@ -1,21 +1,23 @@
-# Hardware inventory and provisional wiring
+# Hardware specification and wiring
 
-## Agreed inventory
+## Hardware inventory
 
 | Component | Quantity | Notes |
 |---|---:|---|
-| Elecrow CrowPanel ESP32-S3 5.79-inch E-Paper HMI | 1 | Sole controller; native 792 × 272 landscape, monochrome; exact revision to verify |
+| Elecrow CrowPanel ESP32-S3 5.79-inch E-Paper HMI | 1 | Sole controller; native 792 × 272 landscape, monochrome |
 | WatangTech MCP23017 I/O expander module | 1 | I²C, 16 GPIO |
-| 5 V 28BYJ-48 stepper motors | 3 | 1:1 external motor/drum gearing; provisional current value is 2,048 full motor steps per Hall cycle on the first drum |
+| 5 V 28BYJ-48 stepper motors | 3 | 1:1 external motor/drum gearing; current working value is 2,048 full motor steps per Hall cycle |
 | ULN2003 driver modules | 3 | Four inputs per motor |
-| A3144 digital Hall sensors | 3 | One per mechanism; open-collector output, verify exact sensor/module pinout |
+| A3144 digital Hall sensors | 3 | One per mechanism; active-low open-collector output |
 | Magnets | 3 | One detectable reference per drum |
-| Regulated 5 V supply/distribution | 1 | Sizing and board power input to confirm |
-| Custom 12-position split-flap drums | 3 | 50 × 94.5 mm bezel opening per digit; physical sticker order TBD |
+| Regulated 5 V supply/distribution | 1 | Powers the motor drivers and Hall sensors |
+| XL-USBHUB CH334 4-port USB 2.0 external hub | 1 | Provides shared USB data and 5 V power connections |
+| Custom 12-position split-flap drums | 3 | 50 × 94.5 mm bezel opening per digit; character order is configured per drum |
 
-E Ink board is CrowPanel, not a separate Waveshare module despite earlier conceptual notes. Verify exact product/revision and active area before mechanical commitments. Previous estimate of active area 139 × 47.74 mm is provisional.
+The E Ink panel is integrated into the CrowPanel and is driven by the board's
+internal connections; no external display wiring is required.
 
-## Observed GPIO header mapping
+## CrowPanel GPIO header
 
 The 2×10 header on the received 5.79-inch CrowPanel is labeled as follows,
 with the left and right values representing the two columns:
@@ -33,14 +35,11 @@ with the left and right values representing the two columns:
 | 3V3 | GND |
 | 3V3 | GND |
 
-This confirms the physical header layout. It does not by itself verify the
-electrical behavior of each GPIO during boot or the final I²C assignment.
+This is the physical header layout used by the project.
 
 ## Confirmed ESP/MCP23017 wiring
 
-The first bring-up test used the CrowPanel USB connection for power and
-serial access. With motors, ULN2003 boards and Hall sensors disconnected, the
-MCP23017 responded successfully on the following connections:
+The MCP23017 uses the following connections:
 
 | Signal | CrowPanel | MCP23017 |
 |---|---|---|
@@ -50,19 +49,15 @@ MCP23017 responded successfully on the following connections:
 | Ground | GND | GND |
 
 A0, A1 and A2 are currently pulled high, so the confirmed I²C address is
-`0x27`. The device returned the MCP23017 reset defaults (`IODIRA = 0xff`,
-`IODIRB = 0xff`), confirming that both ports start as inputs. The expander
-reset and interrupt pins were not connected during this test.
+`0x27`. The expander reset and interrupt pins are not used by the firmware and
+remain unconnected.
 
-The ESP32-S3, MicroPython runtime, I²C bus and expander response have now
-been verified. This does not verify motor-driver input thresholds, Hall
-sensor wiring, or the proposed expander assignments below.
+The ESP32-S3, MicroPython runtime, I²C bus and expander response are verified.
 
 ## Complete wiring reference
 
-This is the software-assigned channel map used by the firmware. The GPIO
-assignments are fixed; physical wiring should still be continuity-checked
-before each motor is energized.
+Use this fixed channel map for all three mechanisms. Continuity-check each
+connection before energizing a motor.
 
 | Signal | MCP23017 pin | Destination |
 |---|---|---|
@@ -86,8 +81,8 @@ before each motor is energized.
 | GND | GND | Common logic ground |
 
 The MCP23017 address straps A0, A1 and A2 are pulled high, giving address
-`0x27`. Connect RESET and INTA/INTB only if the module-specific design later
-requires them; the current firmware does not use those pins.
+`0x27`. RESET and INTA/INTB remain unconnected; the current firmware does not
+use those pins.
 
 ### MCP23017 to ULN2003 driver modules
 
@@ -118,9 +113,9 @@ do not add a 5 V pull-up to any MCP23017 GPIO.
 
 | Sensor | VCC | GND | OUT |
 |---|---|---|---|
-| Hundreds Hall | Sensor-rated supply | Common ground | GPB4 |
-| Tens Hall | Sensor-rated supply | Common ground | GPB5 |
-| Ones Hall | Sensor-rated supply | Common ground | GPB6 |
+| Hundreds Hall | 5 V | Common ground | GPB4 |
+| Tens Hall | 5 V | Common ground | GPB5 |
+| Ones Hall | 5 V | Common ground | GPB6 |
 
 The firmware expects an active-low, open-collector Hall output. The MCP23017
 input pull-ups raise the signal to 3.3 V; when the magnet activates the sensor,
@@ -145,26 +140,75 @@ an open-collector output pulled up only to 3.3 V at GPB4/5/6.
 - Verify the 5 V rail does not droop when a motor starts and keep motor wiring
   separate from sensitive I²C wiring where practical.
 
-IO8/IO9 must be checked against exact board schematic and E Ink, buttons, SD or other onboard peripheral use. Do not assume general-purpose ESP32-S3 pinout matches CrowPanel. Pin conflicts are a blocking issue. Panel SPI and busy/reset/DC/CS pins must be taken from the correct board revision and driver; none are finalized here.
+Distribute the regulated 5 V supply as two shared rails:
 
-## References for technical verification
+| Rail | Branches |
+|---|---|
+| **5 V positive** | CH334 external-power input, ULN2003 #1 motor supply, ULN2003 #2 motor supply, ULN2003 #3 motor supply, and Hall sensor VCC |
+| **GND** | CH334 ground, all three ULN2003 grounds, all three Hall sensor grounds, MCP23017 GND, and CrowPanel GND |
+
+Run each motor-driver power branch directly from the 5 V positive and GND
+rails. Do not route motor current through the CrowPanel, MCP23017, I²C wiring,
+or a USB data cable. The common ground is required for the MCP23017 output
+signals and Hall sensor inputs to have a valid reference.
+
+### USB hub power and data wiring
+
+The XL-USBHUB CH334 is the shared USB connection point for the laptop and
+CrowPanel. Use it as follows:
+
+| Connection | Hub connection | Purpose |
+|---|---|---|
+| Laptop | Hub upstream USB host port | Serial data and firmware access |
+| Regulated 5 V supply | Hub external-power input | Powers the hub and downstream USB ports |
+| CrowPanel USB-C | Hub downstream USB port | ESP power and USB serial/data |
+
+The CH334 power switch must be set to its external-power position when the
+5 V supply is connected. The laptop remains the USB host; the external 5 V
+input supplies the hub and its downstream ports.
+
+The motor-driver 5 V rail is a separate branch from the regulated 5 V supply:
+connect the supply to the ULN2003 motor-driver power terminals, not through a
+USB data cable or an unverified hub port. Keep the supply ground, hub ground,
+CrowPanel ground, MCP23017 ground, ULN2003 grounds and Hall-sensor grounds
+common.
+
+Do not connect multiple independent 5 V sources to the same USB or power rail.
+Before using the hub in the enclosure, verify the external-power switch
+position, output voltage, connector polarity and total current capacity. The
+hub provides convenient power and data distribution; it is not a substitute
+for a dedicated motor power branch.
+
+IO9 and IO15 are assigned to the external I²C expander. The remaining
+CrowPanel header GPIOs are not used by the external mechanism wiring. The
+integrated E Ink panel uses the board's internal connections.
+
+## Hardware references
 
 - [Elecrow CrowPanel 5.79-inch product](https://www.elecrow.com/crowpanel-esp32-5-79-e-paper-hmi-display-with-272-792-resolution-black-white-color-driven-by-spi-interface.html)
 - [Elecrow 5.79-inch wiki](https://media-cdn.elecrow.com/wiki/CrowPanel_ESP32_E-paper_5.79-inch_HMI_Display.html)
 - [Expander listing used](https://www.amazon.com/dp/B0FBGCC822)
 - [Hall sensor listing used](https://www.amazon.com/dp/B0CHDSD62C)
 
-Links are prior project references, not freshly verified in this packaging step. Elecrow advertises black/white. Prior research suggests a GDEY0579T93 / dual SSD1683 panel may support four gray levels; exact installed panel and waveform not confirmed. Waveshare/Good Display equivalent drivers may inform implementation, but don't blindly apply waveforms. Obtain actual model markings and verify safe driver operation.
+The project uses the CrowPanel's verified black-and-white landscape display
+path. Grayscale operation is not part of the current configuration.
 
-## Hardware bring-up gates
+## Verification checklist
 
-1. Confirm exact board revision and schematic, available pins, flash/PSRAM, power input and USB access. Back up factory firmware if appropriate before flashing; obtain user approval before any flash or reset. Verify correct MicroPython build and boot path.
-2. With power disconnected check actual modules, polarity, pinout, common ground and rail isolation. Confirm supply current budget for all three steppers plus display and ESP32; measure peak and voltage droop. Add appropriate decoupling/bulk capacitance based on measured behavior. Confirm 3.3 V I²C and Hall logic. No final power rating yet.
-3. **I²C scan and MCP23017 register response are confirmed:** the expander responds at `0x27` on IO9/IO15 with drivers, motors and Hall sensors disconnected, and both ports report their input reset defaults. The first A3144-style Hall sensor has also been electrically verified on GPB4: the input reads high with no magnet and switches low when the magnet is held near the marked face. The installed sensor/magnet geometry has now been confirmed active with the magnet stationary near the mounted sensor. Continue with edge/step-count measurement; no threshold calibration yet.
-4. **Initial one-motor forward test completed qualitatively:** one unloaded mechanism moved during 32-half-step and 256-half-step tests, with the coils released after each test. A five-drum-revolution test using the two-coil full-step sequence also completed smoothly, with no abnormal behavior reported. The prior mechanical configuration measured matching Hall activation edges 2,049 full motor steps apart. On the current 1:1 configuration, the corrected forward-direction diagnostic measured a 2,048-step Hall cycle. These are measured Hall-to-Hall cycles, not yet proven drum-revolution counts or calibrated 12-position maps; repeat for the other drums after they are wired.
-5. Verify actual E Ink pin mapping, black-white refresh and busy timeout, then four-level grayscale only if supported by verified panel driver. Determine refresh timing and display orientation. **Black-and-white refresh and landscape orientation have now been verified on the assembled 5.79-inch panel.** The initial test used the dual-SSD1683 MicroPython driver and produced a correctly oriented 792 × 272 diagnostic pattern. Grayscale remains unverified.
-6. Verify USB recovery before OTA work. Record actual pin mappings, measurements and hardware test outcomes in this document as confirmed.
+Before normal operation:
 
-## Not yet known
+1. Confirm the 5 V supply remains stable while all three motors run and that
+   the logic rail remains 3.3 V.
+2. Verify each Hall sensor reads high when released and low when the magnet is
+   present.
+3. Measure the Hall-to-Hall step count for each drum. Use the measured value
+   in Settings; 2,048 is the current working value for the installed motors.
+4. Home each drum, then record all 12 visible characters in its calibration
+   table.
+5. Confirm the E Ink panel remains correctly oriented and performs the
+   black-and-white refresh without a busy timeout.
+6. Confirm USB recovery and retain the USB connection as the service path.
 
-The current mechanism uses 1:1 external motor/drum gearing. The current provisional value is 2,048 full motor steps per Hall cycle on the first drum; the earlier 2,049-step measurement came from the prior mechanical configuration. Treat the current value as a starting default, verify the other drums separately, and fine-tune each 12-position map through Settings. Exact board revision; grayscale LUT; installed sticker sequences; per-drum Hall geometry; supply sizing and noise; enclosure service access remain open. The ESP32-S3, 8 MB flash/PSRAM, MicroPython runtime, I²C candidate pins, display controller/pin map, black-and-white refresh, and display orientation have now been verified on the received board.
+The current build does not use grayscale E Ink, a battery-backed clock, or
+external display wiring. Mechanical character order and positions are stored
+per drum in Settings.

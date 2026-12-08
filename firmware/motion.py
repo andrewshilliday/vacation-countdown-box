@@ -1,27 +1,28 @@
 """Forward-only mechanical planning and a small fake drum for desktop tests."""
 
-from firmware.config import CHARACTER_IDS
+from firmware.config import CHARACTER_IDS, DEFAULT_CHARACTER_ORDER
 
 DEFAULT_STAGGER_MS = 200
 DEFAULT_HOMING_LIMIT_STEPS = 8192
 # Two-coil full-step operation. The integrated runtime runs at 1 ms cadence;
-# 2 ms leaves margin below the motor's documented approximately 600 Hz no-load
-# limit while avoiding the much slower original prototype setting.
-DEFAULT_MOTOR_STEP_INTERVAL_MS = 2
+# 5 ms is the commissioning default shared by diagnostics and automatic motion.
+DEFAULT_MOTOR_STEP_INTERVAL_MS = 5
 # Measured on the current 1:1 configuration using the two-coil full-step mode.
-# Treat this as provisional until each drum is measured independently.
+# This is the starting value for the current 1:1 hardware configuration;
+# Settings stores the measured value for each drum independently.
 DEFAULT_STEPS_PER_REVOLUTION = 2048
 
 
 def default_calibration():
     """Return intentionally unmeasured calibration placeholders."""
     return {
-        "character_order": list(CHARACTER_IDS),
+        "character_order": list(DEFAULT_CHARACTER_ORDER),
         "reference_character": "blank",
         "signed_offset_steps": 0,
         "steps_per_revolution": DEFAULT_STEPS_PER_REVOLUTION,
         "homing_limit_steps": DEFAULT_HOMING_LIMIT_STEPS,
         "step_interval_ms": DEFAULT_MOTOR_STEP_INTERVAL_MS,
+        "idle_position_steps": None,
         "character_positions": {character: None for character in CHARACTER_IDS},
         "character_labels": {character: character for character in CHARACTER_IDS},
     }
@@ -38,6 +39,8 @@ def target_steps(calibration, character):
     revolution = calibration.get("steps_per_revolution")
     if not isinstance(revolution, int) or revolution <= 0:
         raise ValueError("steps_per_revolution must be measured before motion")
+    if character == "blank" and isinstance(calibration.get("idle_position_steps"), int):
+        return calibration["idle_position_steps"] % revolution
     positions = calibration.get("character_positions") or {}
     measured_position = positions.get(character)
     if isinstance(measured_position, int) and not isinstance(measured_position, bool):

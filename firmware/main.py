@@ -1,14 +1,9 @@
-"""CrowPanel MicroPython entry point.
-
-Automatic motion remains disabled until the device-side calibration workflow
-has verified all three drums. Hardware diagnostics can still be run separately
-over USB without starting this application.
-"""
+"""CrowPanel MicroPython entry point."""
 
 import network
 import ntptime
 import time
-from machine import I2C, Pin
+from machine import I2C, Pin, RTC
 
 from firmware.application import ApplicationCoordinator
 from firmware.app import ApplicationController
@@ -21,7 +16,7 @@ from firmware.mcp23017_motion import MCP23017Motion
 from firmware.ny_time import NewYorkClock
 from firmware.http_service import DeviceHttpService
 from firmware.runtime import FirmwareRuntime
-from firmware.storage import ConfigurationStore, MaintenanceStore
+from firmware.storage import ConfigurationStore, MaintenanceStore, TimeStore
 from firmware.time_service import TimeService
 from firmware.wifi_adapter import MicroPythonWifiAdapter
 from firmware.wifi_service import WifiCredentialsStore, WifiService
@@ -34,7 +29,7 @@ ARTWORK_PATH = "/artwork.pbm"
 ARTWORK_DIR = "/artwork"
 BITMAP_DIR = "/bitmap"
 I2C_ADDRESS = 0x27
-MOTION_ENABLED = False
+MOTION_ENABLED = True
 
 
 def _initial_now(vacation):
@@ -50,9 +45,14 @@ def _create_runtime():
     application = ApplicationCoordinator(controller, store)
 
     wifi_adapter = MicroPythonWifiAdapter(network)
+    wifi_adapter.set_hostname(stored["settings"]["hostname"])
     wifi_service = WifiService(wifi_adapter, WifiCredentialsStore(WIFI_PATH))
-    clock = NewYorkClock(wifi_service, time, ntptime)
-    time_service = TimeService(clock.now, clock.is_valid)
+    time_store = TimeStore("/time.json")
+    clock = NewYorkClock(wifi_service, time, ntptime, rtc=RTC())
+    manual_epoch = time_store.load()
+    if manual_epoch is not None:
+        clock.set_epoch(manual_epoch)
+    time_service = TimeService(clock.now, clock.is_valid, provider=clock)
 
     i2c = I2C(0, scl=Pin(15), sda=Pin(9), freq=400_000)
     expander = MCP23017(i2c, I2C_ADDRESS)
@@ -60,7 +60,15 @@ def _create_runtime():
     maintenance = maintenance_store.load()["calibration"]
     motion = MCP23017Motion(expander, maintenance, enabled=MOTION_ENABLED)
     artwork_store = ArtworkStore(ARTWORK_PATH, ARTWORK_DIR)
-    http = DeviceHttpService(application, wifi_service, maintenance_store, motion, artwork_store)
+    http = DeviceHttpService(
+        application,
+        wifi_service,
+        maintenance_store,
+        motion,
+        artwork_store,
+        time_provider=clock,
+        time_store=time_store,
+    )
 
     panel = CrowPanelEpaper()
     renderer = EinkRenderer(
@@ -68,16 +76,17 @@ def _create_runtime():
         {
             "branding": FontFamily(BITMAP_DIR, "barlow-bold", (23, 20, 17, 15, 14, 13, 12)),
             "destination": FontFamily(BITMAP_DIR, "barlow-bold", (72, 68, 64, 60, 56, 53, 48, 43, 40, 36, 32, 28, 24)),
-            "subtitle": FontFamily(BITMAP_DIR, "barlow-regular", (26, 23, 20, 17, 15, 14, 13, 12)),
+            "subtitle": FontFamily(BITMAP_DIR, "barlow-bold", (26, 23, 20, 17, 15, 14, 13, 12)),
         },
         {
-            "status": FontFamily(BITMAP_DIR, "plex-regular", (17, 14, 13, 12, 10)),
-            "label": FontFamily(BITMAP_DIR, "plex-regular", (16, 15, 14, 13, 12, 10)),
+            "status": FontFamily(BITMAP_DIR, "plex-bold", (17, 14, 13, 12, 10)),
+            "label": FontFamily(BITMAP_DIR, "plex-bold", (16, 15, 14, 13, 12, 10)),
             "value": FontFamily(BITMAP_DIR, "plex-bold", (26, 19, 18, 17, 16, 14, 13, 12, 11, 10)),
         },
         artwork_store,
         "/recovery",
     )
+    http.set_display(renderer)
     return FirmwareRuntime(
         controller,
         time_service,
@@ -90,7 +99,7 @@ def _create_runtime():
 
 
 def create_runtime():
-    """Return the integrated board runtime with motion disabled by default."""
+    """Return the integrated board runtime."""
     return _create_runtime()
 
 

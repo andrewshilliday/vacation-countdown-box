@@ -1,32 +1,42 @@
 # Development plan
 
-## Completed desktop phase
+## Completed prototype work
 
-The portable countdown and configuration rules, atomic persistence path, fake clock and motion adapters, display model, bitmap font pipeline, artwork catalog, simulator, settings UI, and transport-neutral MQTT adapter are implemented and covered by desktop tests. The simulator provides the practical development loop while hardware is disconnected.
+- Portable countdown, lifecycle and validation rules.
+- Atomic configuration persistence and shared HTTP/MQTT mutation path.
+- Mobile-oriented configuration and Settings UI.
+- Shared black-and-white E Ink renderer and desktop bitmap simulator.
+- Barlow Condensed and IBM Plex Mono bitmap-font pipeline.
+- Built-in and uploaded PBM artwork.
+- Wi-Fi reconnect/recovery AP and New York time-service boundary.
+- MCP23017 expander, full-step motor control, Hall homing and calibration UI.
+- Desktop tests for application, storage, rendering, Wi-Fi, MQTT, motion and
+  fault-recovery behavior.
 
-## Display bring-up — complete for the current scope
+## Current hardware phase
 
-The 792 × 272 black-and-white E Ink renderer, bundled bitmap assets, and CrowPanel display boundary are implemented. The assembled 5.79-inch panel has been checked for orientation and black/white output. Grayscale remains out of scope.
+1. Copy the generated firmware assets, including `assets/recovery/`, bitmap
+   fonts and artwork, to the device filesystem.
+2. Verify the panel rendering and recovery screen on the assembled CrowPanel.
+3. Verify one motor/Hall channel from Settings, including homing, full-step
+   speed, Hall transition and calibration recording.
+4. Calibrate all three drums and confirm arbitrary installed character order.
+5. Run the integrated countdown through scheduled, active and completed states.
+6. Verify Wi-Fi restart, failed-credential AP recovery, time loss and return
+   to valid-time operation.
 
-## Next phase — hardware integration
+Automatic motion remains disabled by default in `firmware/main.py` until
+calibration is complete.
 
-1. Verify the exact ESP32/MCP23017 wiring and power arrangement without energizing an unreviewed circuit.
-2. Bring up one unloaded motor and Hall sensor at a conservative speed.
-3. Measure the actual steps per drum revolution and calibrate each drum's Hall-relative character positions from Settings.
-4. Add the device Wi-Fi/time adapter and verify restart, loss, recovery, and invalid-time behavior.
-5. Extend to all three mechanisms only after one mechanism is repeatable and bounded.
+## After the first ready prototype
 
-The runtime must keep network servicing separate from motor stepping and E Ink refreshes. Coils must be released at rest, homing must be bounded, and failed movement must leave the physical position unknown until recovery.
+- Expand Home Assistant discovery and lifecycle/event coverage.
+- Measure memory and timing while HTTP, MQTT, E Ink and motor services run
+  together.
+- Add additional timezone support if the project is generalized for open
+  source use.
+- Consider OTA only if USB deployment becomes inconvenient.
 
-## Follow-up work
-
-- Complete physical movement, homing, calibration, and fault-recovery tests.
-- Verify the local HTTP adapter on MicroPython and keep it on the same application transaction path as MQTT.
-- Expand Home Assistant discovery, lifecycle events, command handling, and artwork transfer after the core appliance is reliable.
-- Review OTA only if it becomes useful; it is currently deferred.
-
-## Deferred scope
-
-Grayscale E Ink, cloud integrations, full timezone database support, live flight data, configuration import/export, authentication, history, multiple vacations, and persistent manual modes remain outside the prototype scope.
-
-Record physical measurements and test results separately from desktop simulation results. Do not treat a passing desktop test as hardware validation.
+Grayscale E Ink, cloud services, live flight data, multiple vacations, history,
+authentication, configuration import/export and persistent manual modes are
+not part of this prototype.

@@ -67,11 +67,58 @@ def test_manual_half_flap_rounding_does_not_drift_against_full_flap():
 
     motion.queue_manual(0, "advance_half_flap")
     assert motion._maintenance_channel["manual_remaining"] == 85
-    for now in range(0, 200, 2):
+    for now in range(0, 500, 5):
         motion.poll(now)
         if not motion.maintenance_active:
             break
 
     motion.queue_manual(0, "advance_half_flap")
     assert motion._maintenance_channel["manual_remaining"] == 86
+
+
+def test_position_test_waits_between_recorded_positions():
+    i2c = FakeI2C()
+    expander = MCP23017(i2c)
+    calibration = {"drum_%d" % index: default_calibration() for index in range(3)}
+    positions = {character: index * 100 for index, character in enumerate(calibration["drum_0"]["character_order"])}
+    calibration["drum_0"]["character_positions"] = positions
+    motion = MCP23017Motion(expander, calibration, clock=lambda: 0)
+    motion._manual_positions[0] = 0
+    motion._manual_desired[0] = 0
+
+    motion.queue_position_test([0], delay_ms=1000)
+    assert motion.maintenance_active
+    assert len(motion._maintenance_batches) == 11
+
+    # The first position completes immediately, then the next move waits.
+    assert motion.poll(0) is False
+    assert motion._maintenance_channel is None
+    assert motion._maintenance_next_start == 1000
+    assert motion.poll(999) is False
+    assert motion._maintenance_channel is None
+    assert motion.poll(1000) is False
+    assert motion._maintenance_channels
+
+
+def test_position_test_requires_homed_drums_and_recorded_positions():
+    i2c = FakeI2C()
+    expander = MCP23017(i2c)
+    calibration = {"drum_%d" % index: default_calibration() for index in range(3)}
+    motion = MCP23017Motion(expander, calibration)
+
+    try:
+        motion.queue_position_test([0])
+    except ValueError as error:
+        assert "home" in str(error)
+    else:
+        raise AssertionError("an unhomed drum must be rejected")
+
+    motion._manual_positions[0] = 0
+    motion._manual_desired[0] = 0
+    try:
+        motion.queue_position_test([0])
+    except ValueError as error:
+        assert "calibrate" in str(error)
+    else:
+        raise AssertionError("an uncalibrated drum must be rejected")
 

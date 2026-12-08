@@ -2,7 +2,7 @@
 
 **Product:** Vacation Countdown  
 **Baseline:** 0.1 — consolidated discussion, 2026-12-01  
-**Scope:** agreed behavior, with proposals explicitly marked. This replaces the earlier conversational requirement lists; identifiers here are authoritative for the starter repository. “Shall” denotes a baseline requirement; conditional support and unresolved details are identified separately.
+**Scope:** authoritative prototype behavior. This replaces the earlier conversational requirement lists; identifiers here define the current system.
 
 ## 1. Purpose and scope
 
@@ -48,7 +48,7 @@ Example: depart June 18 at 16:30 local; at June 15 16:30 display 003, June 16 16
 | MOT-02 | Support digits 0–9, a blank, and one pictograph position per drum. The physical sequence is configurable and the pictograph artwork is not interpreted by software. |
 | MOT-03 | Use the Hall activation edge as the repeatable physical reference. If already active, leave the active region and seek the next activation edge. No magnetic threshold or signal characterization. |
 | MOT-04 | Automatically home all three mechanisms on startup and whenever the automatic target changes (including lifecycle changes); then advance to the desired characters. Even unchanged individual characters participate. |
-| MOT-05 | During normal automatic display changes provide an intentional audible mechanical cycle; the proposed minimum is a full forward revolution per drum. Exact travel policy is to be verified during mechanical commissioning. |
+| MOT-05 | During normal automatic display changes provide an intentional audible mechanical cycle by homing/reconciling each drum before its target. The installed motor travel and sound are verified during commissioning. |
 | MOT-06 | Use forward-only motion; support signed alignment offsets without reversing the mechanism. |
 | MOT-07 | Support simultaneous, staggered and sequential animations; staggered is the default, with configurable delay. Persist animation settings. |
 | MOT-08 | Allow a manual collective mechanical refresh/homing that restores the current automatic target. |
@@ -61,7 +61,7 @@ Example: depart June 18 at 16:30 local; at June 15 16:30 display 003, June 16 16
 | ID | Requirement |
 |---|---|
 | EPD-01 | Render the approved predefined Classic Departures layout at native 792 × 272 landscape resolution. Preserve NEXT DEPARTURE branding and airport visual style in every vacation state. |
-| EPD-02 | Use monochrome only. Four grayscale levels are desired if verified on the actual hardware; pure black-and-white fallback is mandatory. Primary text must be high contrast. |
+| EPD-02 | Use pure black and white with high-contrast primary text. Grayscale is outside the prototype. |
 | EPD-03 | Display destination, optional subtitle, departure date, local departure time, destination artwork and applicable transportation information. Departure date/time must match the countdown configuration. |
 | EPD-04 | Support built-in destination icons and user-uploaded artwork converted to the supported palette. Icons are independent of transportation mode. |
 | EPD-05 | Fit text within its regions and gracefully omit missing optional fields. |
@@ -77,7 +77,7 @@ See [display design](display-design.md) for visual specifications.
 | ID | Requirement |
 |---|---|
 | WEB-01 | Host a responsive local web interface on the ESP32, usable on desktop and mobile. No cloud service or dedicated phone application. |
-| WEB-02 | Provide Home/configuration, Clock face, and Settings pages. Settings includes device settings, Wi-Fi, simulator controls, and calibration; `/maintenance` is only a simulator compatibility alias. |
+| WEB-02 | Provide Home/configuration, Clock face, and Settings pages. Settings includes device settings, Wi-Fi, manual clock fallback, motion readiness, animation and calibration controls. |
 | WEB-03 | Allow IP access and `http://vacation-countdown.local` where mDNS is supported by the network/platform. |
 | WEB-04 | No user accounts or application password protection. Local-network use only. |
 | WEB-05 | Provide live preview and a single validated Set Next Departure/save operation. Show current configuration, device status and basic hardware faults. |
@@ -85,7 +85,7 @@ See [display design](display-design.md) for visual specifications.
 | WEB-07 | Allow configuration access when normal operation is unavailable; do not require a working MQTT broker. |
 | NET-01 | On first boot or failed Wi-Fi setup, expose a temporary Wi-Fi configuration access point; automatically reconnect/retry. |
 | NET-02 | With Wi-Fi and valid time, enter normal operation; otherwise enter setup/recovery. No battery-backed RTC, offline countdown estimation or missed-animation replay. |
-| NET-03 | Expose a basic setup/recovery indication; exact physical display behavior before valid time is an open design detail. |
+| NET-03 | When the setup AP is active, show its SSID, settings URL and QR codes on the E Ink display. |
 
 ## 7. Home Assistant / MQTT
 
@@ -106,12 +106,12 @@ See [display design](display-design.md) for visual specifications.
 |---|---|
 | MNT-01 | Provide collective homing and a separate per-drum calibration workflow. Homing establishes the Hall reference; calibration records the visible character at measured positions relative to home, with nominal 1/12-revolution seeding and independent fine tuning. |
 | MNT-02 | Provide a way to measure steps between Hall activation edges and configure the revolution step count; no live Hall readout, threshold calibration or statistical analysis. |
-| MNT-03 | From Settings, provide per-drum calibration controls to home, advance, move to a recorded character, and record the currently visible character; restore current automatic presentation after maintenance. Do not create a persistent maintenance mode. |
+| MNT-03 | From Settings, provide per-drum calibration controls to home, advance, move to a recorded character, record the currently visible character, and run a non-persistent simultaneous position test over selected drums with a configurable pause between recorded positions; restore current automatic presentation after maintenance. Do not create a persistent maintenance mode. |
 | MNT-04 | Provide serial USB diagnostic logging and basic web/MQTT fault reporting. No web log viewer or historical stats. |
 | MNT-05 | Support motor speed and animation tuning, E Ink diagnostic refresh and restart. |
 | SYS-01 | Persist vacation, artwork, device settings and calibration across restart; protect writes against interrupted updates. |
-| SYS-02 | Support OTA software updates where feasible. Application-file updates are the first priority; full MicroPython firmware OTA is conditional on verified board/partition support. |
-| SYS-03 | Updates shall preserve stored configuration, artwork and calibration; USB remains available for installation/recovery. |
+| SYS-02 | Use USB for firmware and application updates during the prototype. OTA is out of scope. |
+| SYS-03 | USB updates must preserve stored configuration, artwork and calibration; do not erase device data as part of normal update instructions. |
 | SYS-04 | Maintain modular, testable software; keep web/MQTT responsive during mechanical motion, bound hardware operations and isolate/report component faults. |
 | SYS-05 | De-energize stationary motors and avoid unnecessary E Ink refreshes. |
 
@@ -119,18 +119,18 @@ See [display design](display-design.md) for visual specifications.
 
 Multiple vacations or history; separate daily update time; optional departure time; freeform graphical layout editor; password protection; battery-backed RTC and offline time reconstruction; live Hall state monitoring; sensor threshold characterization; historical stats/web logs; persistent manual/maintenance modes; countdown suspension; daily active-trip shuffle; individual calibration initiation; configuration export/import; factory reset; live flight tracking or calendar import. Prior suggestions for these are superseded.
 
-## 10. Prototype decisions and deferred details
+## 10. Prototype decisions
 
-The following choices are practical prototype defaults and remain adjustable configuration/constants rather than production commitments:
+The following choices are current prototype decisions. Values exposed in Settings remain configurable:
 
 - Use the configurable character IDs `0`–`9`, `blank`, and `pictograph`; do not interpret the pictograph artwork in software.
 - Reject vacations requiring more than 999 displayed days. Never silently wrap or misrepresent a number.
-- Use staggered motor animation with a 200 ms start delay parameter by default. Use the provisional 2,048 full-step Hall-cycle measurement from the current 1:1 configuration, then replace it with per-drum measurements if needed. Do not reuse the prior 2,049-step measurement from the old mechanism. Keep motor speed, homing bound, physical character order, and per-character positions editable through calibration.
-- Use black-and-white E Ink only for the prototype. Defer grayscale investigation.
+- Use staggered motor animation with a 200 ms start delay parameter by default. Use 5 ms motor stepping and 2,048 full steps per Hall cycle as the starting values for the current 1:1 configuration, then store per-drum measured values in Settings. Keep motor speed, homing bound, physical character order, and per-character positions editable through calibration.
+- Use black-and-white E Ink only.
 - Use Barlow Condensed for the Classic Departures display and IBM Plex Mono for flight and other structured travel information.
 - Use generous input-safety limits separate from display-fit limits. Measure text using the selected font, choose the largest available size that fits its approved region, and apply an ellipsis at the smallest size when necessary. Do not reject ordinary destination or travel text solely because of character count.
 - Support `America/New_York` only in the prototype. Keep the timezone behind a provider boundary so an open-source version can later add an IANA timezone database or additional supported zones. Implement New York daylight-saving rules in the initial MicroPython time provider.
-- Show a simple setup/recovery presentation when valid time is unavailable; do not compute or animate an unreliable countdown.
-- Defer OTA, grayscale, and advanced MQTT maintenance/artwork commands until the core appliance works. User-uploaded artwork is supported as a bounded 1-bit bitmap upload; exact device-side panel integration remains hardware-dependent.
+- Show the setup/recovery presentation when valid time is unavailable; do not compute or animate an unreliable countdown.
+- User-uploaded artwork is supported as a bounded 1-bit bitmap upload.
 
-Exact hardware pin assignments, motor characteristics, installed sticker order, E Ink controller behavior and final timezone/DST handling remain hardware or commissioning details. See the hardware and display documents.
+Motor characteristics, installed sticker order and per-drum calibration values are commissioning data stored through Settings. See the hardware and display documents for the fixed wiring and rendering specifications.

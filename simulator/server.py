@@ -6,6 +6,7 @@ import sys
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import urlsplit
 
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -133,7 +134,7 @@ class ApiHandler(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path in ("/", "/index.html"):
             self._send(200, (ROOT / "web" / "index.html").read_text(encoding="utf-8"), "text/html; charset=utf-8")
-        elif self.path in ("/clock", "/clock.html"):
+        elif urlsplit(self.path).path in ("/clock", "/clock.html"):
             self._send(200, (ROOT / "web" / "clock.html").read_text(encoding="utf-8"), "text/html; charset=utf-8")
         elif self.path.startswith("/assets/fonts/"):
             font = ROOT / "assets" / "fonts" / self.path.rsplit("/", 1)[1]
@@ -148,8 +149,13 @@ class ApiHandler(BaseHTTPRequestHandler):
             self.application.set_now(self.clock_override or current_local_now())
             self._send(200, {"display": self.controller.display_snapshot(), "target": list(self.controller._target)})
         elif self.path.startswith("/api/epaper.png"):
-            self.application.set_now(self.clock_override or current_local_now())
-            self._send(200, render_png(self.controller.display_snapshot(), self.artwork_store), "image/png")
+            if "recovery=1" in urlsplit(self.path).query:
+                from firmware.display import compose_recovery_display
+                model = compose_recovery_display(True)
+            else:
+                self.application.set_now(self.clock_override or current_local_now())
+                model = self.controller.display_snapshot()
+            self._send(200, render_png(model, self.artwork_store), "image/png")
         elif self.path == "/api/artwork/catalog":
             self._send(200, {"artwork": list(BUILTIN_ARTWORKS)})
         elif self.path == "/api/artwork":
@@ -207,7 +213,21 @@ class ApiHandler(BaseHTTPRequestHandler):
             return
         if self.path.startswith("/api/maintenance/actions/"):
             action = self.path.rsplit("/", 1)[1]
-            if action not in ("home_all", "test_display", "reconcile"):
+            if action == "position_test":
+                try:
+                    payload = self._read_json()
+                    drums = payload.get("drums")
+                    if not isinstance(drums, list) or not drums:
+                        raise ValueError("select at least one drum")
+                    if any(drum not in ("drum_0", "drum_1", "drum_2") for drum in drums):
+                        raise ValueError("invalid drum")
+                    delay_ms = int(payload.get("delay_ms", 1000))
+                    if delay_ms < 0 or delay_ms > 60000:
+                        raise ValueError("delay must be between 0 and 60000 milliseconds")
+                except (ValueError, TypeError, KeyError) as error:
+                    self._send(400, {"error": str(error)})
+                    return
+            elif action not in ("home_all", "test_display", "reconcile"):
                 self._send(400, {"error": "unsupported maintenance action"})
                 return
             self.maintenance["last_action"] = action + " (simulated)"
@@ -284,6 +304,7 @@ def create_server(controller, host="127.0.0.1", port=8000, store=None, maintenan
             drum: {"current_position": 0, "homed": False}
             for drum in ("drum_0", "drum_1", "drum_2")
         },
+        "motion_active": False,
         "last_action": None,
     }
     return ThreadingHTTPServer((host, port), ApiHandler)

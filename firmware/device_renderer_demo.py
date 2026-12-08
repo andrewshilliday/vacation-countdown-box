@@ -1,8 +1,8 @@
 """Run the shared application display renderer on the CrowPanel.
 
-This is still a hardware demo: the vacation model is representative and no
-network, motor, Hall or expander code is initialized. Unlike ``device_demo``,
-this script exercises ``EinkRenderer`` and ``compose_display`` directly.
+This is a display-only hardware diagnostic: the vacation model is
+representative and no network, motor, Hall or expander code is initialized.
+It exercises ``EinkRenderer`` and ``compose_display`` directly.
 """
 
 from firmware.bitmap_font import FontFamily

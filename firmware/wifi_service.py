@@ -10,6 +10,10 @@ class WifiError(ValueError):
     pass
 
 
+RECOVERY_AP_SSID = "vacation-countdown-setup"
+RECOVERY_AP_URL = "http://192.168.4.1/settings"
+
+
 def validate_credentials(value):
     if not isinstance(value, dict):
         raise WifiError("Wi-Fi credentials must be an object")
@@ -91,6 +95,10 @@ class WifiService:
         self.recovery_ap = False
         return self.status()
 
+    def set_hostname(self, hostname):
+        if hasattr(self.adapter, "set_hostname"):
+            self.adapter.set_hostname(hostname)
+
     def _start_recovery_ap(self):
         if self.recovery_ap or not hasattr(self.adapter, "start_ap"):
             self._retry_at = 0
@@ -162,11 +170,25 @@ class WifiService:
             self._record_failed_attempt(now_ms, error)
         return self.status()
 
+    def isconnected(self):
+        """Expose the adapter connection state to time synchronization."""
+        return bool(self.adapter.isconnected())
+
     def status(self):
+        ip = None
+        if self.adapter.isconnected() and hasattr(self.adapter, "ifconfig"):
+            try:
+                ip = self.adapter.ifconfig()[0]
+            except Exception:
+                ip = None
         return {
             "state": self.state,
             "configured": self.credentials is not None,
             "ssid": self.credentials["ssid"] if self.credentials else None,
             "error": self.last_error,
             "recovery_ap": self.recovery_ap,
+            "recovery_ssid": RECOVERY_AP_SSID if self.recovery_ap else None,
+            "recovery_url": RECOVERY_AP_URL if self.recovery_ap else None,
+            "ip": ip,
+            "hostname": getattr(self.adapter, "hostname", None),
         }

@@ -79,5 +79,5 @@ def evaluate(vacation, now):
         days = days_until_departure(vacation, now)
         if days is None or days < 0 or days > MAX_COUNTDOWN_DAYS:
             raise ValueError("countdown is outside the supported display range")
-        target = tuple(str(days).zfill(3))
+        target = tuple("%03d" % days)
     return {"state": state, "days_until_departure": days, "target": target}

@@ -23,7 +23,7 @@
 </head>
 <body>
   <main>
-    <div class="topbar"><span>Vacation Countdown · front-face simulator</span><a href="/">Configuration</a></div>
+    <div class="topbar"><span>Vacation Countdown · front-face simulator</span><span><a href="/clock?recovery=1">Wi-Fi recovery preview</a> · <a href="/">Configuration</a></span></div>
     <section class="case" aria-label="Simulated countdown clock">
       <img class="epaper" id="epaper" src="/api/epaper.png" alt="E Ink display preview">
       <div class="drum-deck">
@@ -38,9 +38,10 @@
     const byId=id=>document.getElementById(id);
     const text=(id,value)=>{byId(id).textContent=value||'';};
     function render(d){
-      byId('epaper').src=`/api/epaper.png?${Date.now()}`;
+      const recovery=new URLSearchParams(location.search).has('recovery');
+      byId('epaper').src=recovery?`/api/epaper.png?recovery=1&${Date.now()}`:`/api/epaper.png?${Date.now()}`;
       d.target.forEach((value,i)=>{const el=byId('drum-'+i); el.textContent=value==='blank'?'—':value; el.classList.toggle('blank',value==='blank');});
-      text('caption',`${d.state} · target ${d.target.join('')} · ${d.motion_pending?'movement pending':'position settled'}`);
+      text('caption',recovery?'Wi-Fi recovery display preview':`${d.state} · target ${d.target.join('')} · ${d.motion_pending?'movement pending':'position settled'}`);
     }
     async function load(){try{const [stateResponse,displayResponse]=await Promise.all([fetch('/api/state'),fetch('/api/display')]); const d=await stateResponse.json(); const preview=await displayResponse.json(); d.display=preview.display; render(d);}catch(error){text('caption','Simulator unavailable');}}
     load(); setInterval(load,1000);

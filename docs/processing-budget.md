@@ -1,51 +1,35 @@
 # MicroPython processing and memory budget
 
-The prototype workload is comfortably within the expected class of an
-ESP32-S3. The countdown arithmetic, validation, MQTT messages and local web
-configuration are small compared with the available CPU. The important risks
-are blocking I/O and peak heap use, not the calendar calculations.
+The prototype workload is suitable for the ESP32-S3. The important constraints
+are peak heap use and blocking I/O, not countdown arithmetic.
 
-## Deliberate limits
+## Fixed budgets and scheduling
 
-- The device renderer should use packed 1-bit pixels. A native 792 × 272
-  framebuffer is 26,928 bytes before panel-driver buffers.
-- Barlow Condensed and IBM Plex Mono are preview/design fonts. The device must
-  use bounded bitmap/font data compiled for the selected renderer; it should
-  not parse TTF files at runtime.
-- E Ink refreshes happen only when the visible display model changes. A web
-  page visit must not trigger a refresh.
-- Countdown evaluation can run once per fast service iteration, but the display
-  and motors should only be scheduled when their inputs change. The prototype
-  runtime uses a 5 ms cooperative loop so a motor adapter can meet an initial
-  2 ms step interval without requiring threads. Wi-Fi and MQTT housekeeping is
-  independently throttled to about 100 ms and must remain non-blocking. The
-  motor adapter must schedule steps from elapsed time; it must not assume that
-  one physical step occurs on every runtime iteration.
-- E Ink rendering is scheduled before motion polling. A panel update may block,
-  so it must never interrupt an already-active motor sequence. Rendering is
-  also skipped when only the mechanical countdown changes.
-- HTTP request bodies, JSON commands, artwork and log messages must be bounded.
-  Do not build unbounded strings or retain request history.
-- One motion owner controls the expander output shadow. Motor polling must be
-  cooperative so Wi-Fi, MQTT and fault handling continue during movement.
+- A packed 792 × 272 one-bit framebuffer uses 26,928 bytes before driver
+  buffers.
+- Bitmap fonts are pre-generated; TTF files are not loaded on the device.
+- E Ink refreshes occur only when visible content changes or a manual refresh
+  is requested.
+- The runtime loop is 1 ms nominal. Motor stepping is scheduled from elapsed
+  time with a 5 ms default step interval; it is not tied to one step per loop.
+- Wi-Fi, HTTP and MQTT housekeeping is independently throttled to about
+  100 ms and must not block motor polling.
+- E Ink rendering occurs before starting a new automatic move and never
+  interrupts an active movement sequence.
+- Request bodies, JSON commands, artwork and diagnostic messages are bounded.
 
-## What must be measured on the board
+## Board measurements
 
-Do not assume exact free RAM, flash layout or PSRAM until the CrowPanel
-revision is confirmed. The runtime exposes optional `gc.mem_free()` and
-`gc.mem_alloc()` diagnostics through `firmware.resource_budget`. Capture those
-values after boot, after the web server starts, after MQTT connects and before
-an E Ink refresh. Also measure the driver's additional framebuffers and the
-largest rendered asset.
+During hardware bring-up, record `gc.mem_free()` and `gc.mem_alloc()` after
+boot, after the HTTP server starts, after MQTT connects and before an E Ink
+refresh. Measure the panel driver's additional buffers and the largest
+rendered asset.
 
-If memory becomes tight, the first reductions should be eliminating duplicate
-framebuffers, streaming web responses, reducing retained JSON, and using
-smaller bitmap fonts. CPU optimization is unlikely to be the first constraint.
+If memory becomes tight, remove duplicate framebuffers, stream HTTP responses,
+reduce retained JSON and reduce bitmap-font sizes before optimizing CPU work.
 
-## Pre-hardware conclusion
+## Conclusion
 
-No processing limitation currently blocks the prototype. The proposed
-cooperative runtime is intentionally small and keeps board-specific drivers
-out of the portable core. Hardware bring-up still has to verify panel-driver
-buffer requirements, motor timing while networking is active, and the actual
-power/reset behavior.
+No known processing limit blocks the prototype. Hardware testing must still
+verify panel-driver buffers, motor timing while networking is active, and the
+actual power/reset behavior.

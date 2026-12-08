@@ -40,6 +40,7 @@ class ApplicationController:
     def set_vacation(self, vacation):
         normalized = validate_vacation(vacation)
         self._recompute(vacation=normalized)
+        self._display_refresh_pending = True
         return self.snapshot()
 
     def clear_vacation(self):
@@ -47,6 +48,7 @@ class ApplicationController:
 
     def set_settings(self, settings):
         self.settings = validate_settings(settings)
+        self._display_refresh_pending = True
         return self.snapshot()
 
     def request_action(self, action):
@@ -135,3 +137,7 @@ class ApplicationController:
     def record_fault(self, message):
         """Record an adapter fault without changing the desired vacation state."""
         self._last_error = str(message)
+
+    def clear_fault(self):
+        """Clear a transient fault after the affected service recovers."""
+        self._last_error = None

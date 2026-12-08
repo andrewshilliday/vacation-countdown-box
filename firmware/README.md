@@ -2,6 +2,6 @@
 
 This directory contains the portable application rules and the MicroPython boundaries for the CrowPanel ESP32-S3.
 
-The current display-only path consists of `crowpanel_epaper.py`, `bitmap_font.py`, and `device_demo.py`. It has been exercised against the assembled 5.79-inch panel in black-and-white landscape mode. The demo does not initialize or energize the mechanical display.
+The device display path consists of `crowpanel_epaper.py`, `epaper.py`, `bitmap_font.py`, and the integrated `main.py` entry point. It targets the assembled 5.79-inch panel in black-and-white landscape mode. Automatic mechanical motion remains disabled in `main.py` until calibration is complete.
 
-The integrated entry point now constructs the verified CrowPanel display, MCP23017 bus, Wi-Fi recovery service, New York time provider, and cooperative motion boundary. Automatic motion remains disabled until the device-side calibration workflow has verified all three drums. Generate device assets with `tools/build_bitmap_fonts.py` and `tools/build_builtin_artwork.py`; TTF files are not parsed on the ESP32.
+The integrated entry point constructs the CrowPanel display, MCP23017 bus, Wi-Fi recovery service, New York time provider, HTTP settings service and cooperative motion boundary. Automatic motion is enabled on the commissioned device and uses the persisted calibration. Generate device assets with `tools/build_bitmap_fonts.py`, `tools/build_builtin_artwork.py` and `tools/build_recovery_qr.py`; TTF files are not parsed on the ESP32.

@@ -1,124 +1,134 @@
-# Software Design Description
+# Software architecture
 
-This document describes the current prototype architecture and the remaining hardware validation work. Requirements take precedence.
+This document describes the implemented prototype. The [requirements](requirements.md)
+define user-visible behavior; [hardware.md](hardware.md) defines the verified
+wiring and electrical interfaces.
 
-## Architecture
+## System structure
 
 ```mermaid
 flowchart TD
-  Web[Browser / HTTP API] --> App[Application controller]
-  HA[Home Assistant / MQTT] <--> MQ[MQTT adapter]
-  MQ <--> App
-  App --> Rules[Pure countdown and lifecycle rules]
-  App --> Store[Local persistent storage]
-  App --> Motor[Split-flap controller]
-  App --> Render[Monochrome template renderer]
-  Net[Wi-Fi / time service] --> App
-  Motor --> IO[MCP23017 / stepper / Hall adapter]
-  Render --> EPD[Panel driver]
-  App --> Update[Local OTA service]
+  Web[HTTP settings UI] --> Coord[Application coordinator]
+  HA[Home Assistant / MQTT] --> Coord
+  Coord --> Controller[Application controller]
+  Controller --> Rules[Countdown and lifecycle rules]
+  Controller --> Store[Versioned configuration storage]
+  Controller --> Runtime[Cooperative runtime]
+  Runtime --> Wifi[Wi-Fi and New York time]
+  Runtime --> Motion[Split-flap motion]
+  Runtime --> Display[Shared E Ink renderer]
+  Motion --> IO[MCP23017, ULN2003, steppers and Hall sensors]
+  Display --> Panel[CrowPanel E Ink driver]
 ```
 
-One authoritative application controller owns desired state and applies validated commands. HTTP and MQTT are adapters, not separate applications. The hardware layer reports actual commanded/homed state and faults; no optical character feedback is available. Use an injected clock for portable tests. Separate desired target from last successfully reached target, including per-drum unknown/fault states.
+The application controller is the single authority for vacation, settings,
+countdown state, display content and desired mechanical characters. HTTP and
+MQTT commands use the application coordinator, which validates, persists and
+notifies listeners through one transaction path.
 
-## Proposed modules
+The runtime is cooperative. Network, HTTP and MQTT work is throttled and
+bounded; motion is polled at the fast cadence; E Ink rendering is performed
+only when visible content changes or a refresh is requested. No thread writes
+the expander concurrently with another owner.
 
-| Module under firmware/ | Responsibility |
+## Firmware modules
+
+| Module | Responsibility |
 |---|---|
-| `main.py`, `runtime.py` | Boot scaffold and cooperative service orchestration |
-| `app.py` | Application state, command validation, reconciliation |
-| `countdown.py` | Pure lifecycle and local-calendar countdown rules |
-| `config.py`, `storage.py` | Schema, validation, versioned persistence |
-| `splitflap.py` | Forward homing, target mapping, motion scheduling |
-| `mcp23017.py`, `stepper.py` | Hardware I/O abstraction, coil phase patterns |
-| `epaper.py`, `render.py` | Panel driver and predefined template |
-| `networking.py`, `time_service.py` | STA/AP recovery, NTP and local time |
-| `webserver.py` | HTTP/static assets/API |
-| `application.py` | Shared validated mutation, persistence and state notifications |
-| `mqtt_service.py` | MQTT transport, discovery, state and command routing |
-| `update.py` | Staged, validated application update and recovery |
+| `main.py` | CrowPanel entry point and adapter composition |
+| `runtime.py` | Cooperative service loop and readiness/recovery behavior |
+| `app.py`, `application.py` | Authoritative state, transactions and notifications |
+| `countdown.py`, `date_math.py`, `time_service.py`, `ny_time.py` | Pure lifecycle rules and New York local time |
+| `config.py`, `storage.py` | Validated schemas and atomic local persistence |
+| `mcp23017.py`, `mcp23017_motion.py`, `motion.py` | Expander I/O, homing, calibration and forward motion |
+| `display.py`, `epaper.py`, `bitmap_font.py` | Shared display model, bitmap renderer and font loading |
+| `crowpanel_epaper.py` | 792 × 272 dual-controller panel adapter |
+| `wifi_adapter.py`, `wifi_service.py` | Station reconnect and setup AP |
+| `http_service.py` | Device settings, artwork and calibration API |
+| `mqtt_service.py`, `mqtt_transport.py`, `mqtt_contract.py` | Optional Home Assistant/MQTT integration |
+| `artwork.py` | Built-in and bounded uploaded PBM artwork |
+| `resource_budget.py` | Optional memory diagnostics |
 
-Names are suggestions. Avoid CPython-only libraries in firmware. Evaluate MicroPython native capabilities before choosing dependencies. Use cooperative scheduling (e.g. `asyncio` if suitable), bounded I/O and a single motion owner. The current `runtime.py` scaffold uses injected, non-blocking `poll()`/`start()`/`render()` adapters and does not assume `asyncio` is available. Do not use independent threads writing the same expander registers. See [processing-budget.md](processing-budget.md) for CPU, framebuffer and heap guidance.
+The desktop simulator imports the same portable display model and E Ink
+renderer. It uses Pillow only in the desktop PNG adapter; Pillow is not a
+firmware dependency.
 
-The current library boundary is recorded in [micropython-libraries.md](micropython-libraries.md): use native `framebuf`, `machine`, and `network` primitives behind adapters, and wrap `umqtt.simple` without making the portable application depend on it. The final panel driver and time synchronization adapter remain hardware- and timezone-dependent.
+## Application state and lifecycle
 
-## State and lifecycle
+The persisted configuration contains one vacation, device settings and
+calibration. Wi-Fi credentials are stored separately and are never included in
+public state or MQTT payloads. Artwork is stored as a bounded PBM file rather
+than embedded in routine JSON state.
 
-System readiness and vacation state are separate. On boot, load configuration, initialize hardware with coils off, attempt Wi-Fi and valid time; when ready, collectively home and render current target. If Wi-Fi or valid time is unavailable, enter recovery; do not advance the countdown. Stored credentials initiate station connection after restart; transient failures retry cooperatively, and repeated failed attempts expose the setup AP so credentials can be corrected. Once ready again, reconcile directly to the current target, never replay each missed day. Startup homing is mandatory; whether to perform it before time readiness is a commissioning/design question. Component faults are orthogonal to network readiness; E Ink and remaining mechanisms should continue when practical.
+The lifecycle is:
 
-| Vacation state | Entry condition (valid time required) | Target |
-|---|---|---|
-| Unplanned | No configured vacation | blank, blank, blank |
-| Scheduled | now < departure | padded three-digit calendar countdown |
-| Active | departure <= now < end | configured static special-character IDs |
-| Completed | now >= end | same presentation as unplanned |
+1. Load and validate persisted configuration.
+2. Initialize hardware with motor coils released.
+3. Connect to Wi-Fi and establish valid New York local time.
+4. If time is unavailable, do not calculate or animate a countdown. When the
+   setup AP is active, show its SSID, settings URL and QR codes on E Ink.
+5. With valid time, evaluate unplanned, scheduled, active or completed state.
+6. Home and reconcile all automatic targets when required; do not replay
+   missed daily movements.
 
-End is local departure date plus duration calendar days at departure local time, converted consistently to an instant. For scheduled state, compute difference of local dates, plus one when current local time is earlier than departure local time. Example: one day before departure, 16:29 vs 16:30 → 002 vs 001. Do not use fixed 86400-second intervals across DST. The prototype supports `America/New_York` only; the platform time provider owns UTC synchronization and New York DST conversion. No default duration. Use current valid time for state; not a decrementing persistent counter.
+Completed trips return to the unplanned presentation. Active trips display the
+calibrated pictograph on all three drums. Countdown values are three digits and
+are limited to 999 days.
 
-## Data model (proposed, not a final API)
+## Mechanical model
 
-```json
-{
-  "schema_version": 1,
-  "vacation": {
-    "destination": "Rome",
-    "subtitle": "Italy",
-    "departure_date": "2027-06-18",
-    "departure_time": "19:45",
-    "duration_days": 7,
-    "transportation": {"mode": "flight", "origin": "PHL", "destination": "FCO", "flight_number": "AA 718"},
-    "artwork": {"kind": "builtin", "id": "colosseum"},
-    "status_override": null
-  },
-  "device": {
-    "hostname": "vacation-countdown",
-    "timezone": "America/New_York",
-    "animation": {"style": "staggered", "stagger_ms": 200}
-  }
-}
-```
+Each drum has twelve configurable character positions: `0`–`9`, `blank` and
+`pictograph`. The installed order is not assumed. Calibration records each
+character's absolute step position relative to the Hall home reference;
+automatic target lookup uses that table.
 
-`vacation: null` means explicitly unplanned. Custom mode uses `heading` and `text` in transportation. None has only `mode`. Example date, icons, timezone and stagger delay are illustrative; not actual vacation or confirmed calibration. Store separate calibration for each drum: an ordered 12-character list (`0`–`9`, `blank`, `pictograph`), optional user-facing labels, measured steps/rev, a Hall home reference, and a measured `character_positions` table containing each flap's absolute step position relative to home. The order is configurable, but validation requires every digit, blank, and pictograph exactly once. Keep homing and calibration distinct: homing finds the Hall reference; calibration records which character is visible at each position. Until the motors are available, use clearly named placeholder constants and fake hardware tests; do not invent measured values. The default motion implementation is staggered with a configurable 200 ms start delay. Persist credentials separately and never return them in public API/MQTT state. Store artwork as bounded local binary assets; do not put large blobs in routine state. Use staged/validated writes and a recoverable last valid configuration; verify filesystem rename semantics on target. Only save when changed; do not write per motor step.
+Homing and calibration are separate operations. Homing finds the Hall
+activation edge in the forward direction. Calibration identifies the visible
+character at a selected position and permits independent fine tuning. The
+first recorded character seeds nominal 1/12-revolution positions; the user can
+replace every position manually.
 
-## Motion strategy
+Settings also provides a non-persistent simultaneous position test. It accepts
+any selected combination of drums, moves selected drums through their recorded
+character positions together, and pauses between positions so physical
+alignment can be inspected. It requires the selected drums to be homed and
+fully recorded.
 
-Use Hall activation edge in forward direction. If active on entry, move until inactive, then seek active. Measure steps/rev by counting between successive activation edges in a maintenance action, potentially averaging if needed for non-integer geared ratio (not Hall threshold characterization). The current 1:1 gearing has a provisional default of 2,048 full motor steps per measured Hall-to-Hall cycle on the first drum. Treat this as an empirical starting value and replace it with per-drum measurements if needed; the prior 2,049-step value belongs to the old mechanical configuration. Keep character order per mechanism and record measured absolute positions relative to home. During calibration, the first recorded character may seed nominal positions at 1/12-revolution intervals; each position can then be fine-tuned independently. Normal target lookup uses the saved character position table, not a presumed regular spacing. Use a bounded reference search and fail safely. Do not report physical glyph verification; commanded position is inferred from open-loop steps and Hall reference. Check whether guaranteed full rotation plus homing requires extra travel; confirm desired mechanical sound and wear. Use monotonic scheduling to stagger starts, and maintain a shared output shadow for both expander ports; sample Hall state reliably at step cadence. Avoid blocking E Ink operations while timing-critical moves occur. Coils off at rest. Test simultaneous current draw before enabling concurrent motion.
+The current hardware configuration uses 1:1 gearing, full-step drive and a
+2048-step starting value per Hall cycle. Each drum's measured value and
+character positions are persisted through Settings. Motion is bounded,
+staggered by default, releases coils at rest and treats failed movement as an
+unknown physical position until collective recovery homing completes.
 
-During maintenance, the action temporarily owns hardware; regular desired target may update, and completion restores the latest automatic presentation. No persistent maintenance mode. All homing commands are collective; per-drum mapping/offsets and character tests are still independent. If a motion start or poll fails, treat the open-loop physical position as unknown, release hardware through the motion adapter's failure path, and requeue a collective home/reconcile request. The current prototype tracks this at the request level; per-drum last-successful positions and known/unknown flags remain a hardware-phase refinement. No automatic replay of old commands. Report faults, not false successful positions.
+## E Ink model
 
-## E Ink and preview
+The renderer uses a 792 × 272 landscape, pure black-and-white framebuffer.
+Barlow Condensed is used for primary display text; IBM Plex Mono is used for
+structured travel data and labels. Text is measured against available bitmap
+font sizes and reduced to fit, with an ellipsis only when necessary.
 
-Use the approved fixed layout and common display model. The prototype now has a device-side 1-bit framebuffer/rendering boundary with injected bitmap-font adapters for Barlow Condensed and IBM Plex Mono, plus built-in or bounded uploaded artwork. The browser preview should use the same display model and palette. A browser-only renderer cannot meet autonomous lifecycle updates. Measure text against the selected font, choose the largest fitting candidate size and use an ellipsis at the smallest size when necessary. Native 1 bpp: 26,928 bytes before driver buffers. Uploaded artwork is converted to a 203 × 128 PBM bitmap before storage; the browser and MicroPython renderer share that bounded format. Compare only visible display content for automatic refresh decisions, so mechanical countdown changes do not refresh E Ink. Defer grayscale. Verify panel refresh, dual-controller mapping and orientation physically. Do not refresh merely because a web page is visited. Use EPD busy timeout and basic fault reporting.
+The Classic Departures layout contains the header, destination/subtitle,
+optional 203 × 128 artwork, divider, date, time and transportation region.
+The simulator's `/api/epaper.png` output is produced by the same renderer that
+feeds the device panel. The recovery screen is another display model, not a
+separate browser-only implementation.
 
-## Web and MQTT contracts (draft)
+The recovery AP is open and uses SSID `vacation-countdown-setup` at
+`192.168.4.1`. Its settings URL is `http://192.168.4.1/settings`.
 
-HTTP endpoints (proposed): `GET /api/state`, `GET /api/vacation`, `PUT /api/vacation` (atomic), `DELETE /api/vacation`, `GET/PUT /api/settings`, `GET/PUT /api/calibration`, `GET /api/preview`, `POST /api/artwork`, `POST /api/actions/<action>`, `POST /api/update` (conditional). HTTP and MQTT configuration commands must use the shared application coordinator so validation, persistence and state notifications cannot diverge. Do not expose Wi-Fi or broker passwords on reads; write-only configuration. Validate lengths, types, allowed IDs and content size; no arbitrary file paths. Return validation errors and job/status IDs for long actions. Web static assets packaged locally, not CDNs. Recovery AP serves network setup.
+## HTTP and MQTT boundary
 
-MQTT prefix `vacation-countdown/`; the prototype adapter currently implements the core topics below:
+The device serves `/`, `/clock`, `/settings`, state/configuration APIs,
+artwork upload/catalog APIs and calibration APIs.
 
-| Topic suffix | Direction | Semantics |
-|---|---|---|
-| `state` | publish | retained JSON snapshot from the authoritative controller |
-| `availability` | publish | retained `online`/`offline` status |
-| `command/vacation` | subscribe | atomic whole-vacation JSON update |
-| `command/settings` | subscribe | validated settings JSON update |
-| `command/action/<name>` | subscribe | supported action request |
-| `result` | publish | command success or validation error |
-| `command/<field>` | subscribe | validated edits; define how incomplete required fields are staged |
-| `command/artwork` | subscribe | bounded PBM artwork transfer; richer HA artwork controls remain deferred |
-| `event/<name>` | publish | non-retained lifecycle/animation/fault events |
-| `result` | publish | command result, correlation ID if applicable |
+MQTT is optional. It publishes authoritative state and availability, accepts
+validated vacation/settings/action commands, and cannot prevent normal local
+operation when unavailable. Credentials are never returned in status.
 
-Use stable HA unique IDs and discovery topics under `homeassistant/`; group under one device. The prototype exposes countdown, lifecycle state, destination and a refresh button. Add binary_sensor, text, select, number and date/time entities only after validating the current HA MQTT API and the device configuration UI. Required fields saved together through web and full JSON MQTT command; individual HA edits must not accidentally activate half-configured trips. Expose calibration/maintenance, artwork and app configuration programmatically, not secrets. Retained commands, reconnect behavior and duplicate delivery require explicit handling (avoid relying on a client feature before verifying it). Broker loss doesn't block operation. No log history or manual mode entities.
+## Prototype scope
 
-## OTA and security
-
-Local network only, no app authentication by user decision. Anyone able to access the device may change configuration and potentially update code; don't port-forward it. OTA should be deliberately initiated, validate a manifest and sizes/hashes, stage updates, preserve data and have a known-good recovery route; hashes alone do not authenticate a malicious local uploader. Propose reviewed package allowlist/signature or other integrity strategy and discuss trust model before implementing. Do not promise full firmware OTA without confirming flash partition scheme and bootloader. USB is recovery. Never log secrets.
-
-## Desktop simulation
-
-Use fake clock, fake Hall sensors and stepper/drum positions, fake panel framebuffer, in-memory config and MQTT fake. Model Hall active window in simulation only; real hardware uses edge, not field calibration. Simulator UI can be served on desktop with the same display model. Test lifecycle boundaries, motion and faults without hardware. Desktop tests exercise the runtime's narrow adapter boundary; board-specific motor, Hall, expander, Wi-Fi, and time adapters remain intentionally absent.
-
-## Deferred decisions and assumptions
-
-Exact mechanical wiring, motor characteristics/current draw/step timing, installed mapping, and final device timezone/DST behavior remain unverified. The assembled 5.79-inch panel's black-and-white landscape display path is verified; prototype defaults are staggered motion, editable calibration constants, black-and-white rendering, bounded text validation, and Home Assistant integration through the same authoritative application state as the local interface.
+The prototype intentionally supports `America/New_York`, black-and-white E
+Ink, one vacation, local unauthenticated configuration, local USB recovery and
+optional MQTT/Home Assistant integration. OTA, grayscale, live flight data,
+multiple vacations, history, authentication and configuration
+import/export are outside the current prototype.

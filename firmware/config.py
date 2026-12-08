@@ -13,9 +13,28 @@ MAX_CUSTOM_TEXT_LENGTH = 80
 MAX_FLIGHT_NUMBER_LENGTH = 24
 PICTOGRAPH_ID = "pictograph"
 CHARACTER_IDS = tuple(str(value) for value in range(10)) + ("blank", PICTOGRAPH_ID)
+DEFAULT_CHARACTER_ORDER = ("0", "9", "8", "7", "6", "5", "4", "3", "2", "1", "blank", PICTOGRAPH_ID)
 TRANSPORT_MODES = ("flight", "custom", "none")
+DEFAULT_HOSTNAME = "vacation-countdown"
 ARTWORK_WIDTH = 203
 ARTWORK_HEIGHT = 128
+
+
+def parse_manual_target(value):
+    """Parse a three-character target: digits, space for blank, * for pictograph."""
+    if not isinstance(value, str) or len(value) != 3:
+        raise ValidationError("target must contain exactly three characters")
+    target = []
+    for character in value:
+        if character.isdigit():
+            target.append(character)
+        elif character == " ":
+            target.append("blank")
+        elif character == "*":
+            target.append(PICTOGRAPH_ID)
+        else:
+            raise ValidationError("target may contain digits, spaces, and * only")
+    return tuple(target)
 
 
 class ValidationError(ValueError):
@@ -37,9 +56,27 @@ def _text(value, name, maximum, required=False):
     return value or None
 
 
+def _hostname(value):
+    value = _text(value, "hostname", 32, True) or DEFAULT_HOSTNAME
+    valid = all(
+        ("a" <= character <= "z")
+        or ("A" <= character <= "Z")
+        or ("0" <= character <= "9")
+        or character == "-"
+        for character in value
+    )
+    if not valid or value[0] == "-" or value[-1] == "-":
+        raise ValidationError("hostname must contain letters, digits, and internal hyphens")
+    return value
+
+
 def _airport(value, name):
     value = _text(value, name, 3)
-    if value is not None and (len(value) != 3 or not value.isalnum() or value.upper() != value):
+    valid_characters = value is not None and all(
+        ("A" <= character <= "Z") or ("0" <= character <= "9")
+        for character in value
+    )
+    if value is not None and (len(value) != 3 or not valid_characters or value.upper() != value):
         raise ValidationError(name + " must be three uppercase letters or digits")
     return value
 
@@ -121,6 +158,7 @@ def validate_settings(value):
     if not isinstance(value, dict):
         raise ValidationError("settings must be an object")
     timezone = value.get("timezone", "America/New_York")
+    hostname = _hostname(value.get("hostname", DEFAULT_HOSTNAME))
     if timezone != "America/New_York":
         raise ValidationError("only America/New_York is supported")
     animation = value.get("animation") or {}
@@ -133,4 +171,4 @@ def validate_settings(value):
     time_format = value.get("time_format", "24h")
     if time_format not in ("12h", "24h"):
         raise ValidationError("time_format must be 12h or 24h")
-    return {"timezone": timezone, "time_format": time_format, "animation": {"style": style, "stagger_ms": delay}}
+    return {"timezone": timezone, "hostname": hostname, "time_format": time_format, "animation": {"style": style, "stagger_ms": delay}}

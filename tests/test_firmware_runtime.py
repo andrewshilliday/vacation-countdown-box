@@ -21,6 +21,25 @@ class FakeNetwork:
         self.calls.append(now_ms)
 
 
+class RecoveryNetwork(FakeNetwork):
+    def status(self):
+        return {
+            "recovery_ap": True,
+            "recovery_ssid": "vacation-countdown-setup",
+            "recovery_url": "http://192.168.4.1/settings",
+        }
+
+
+class ConnectedNetwork(RecoveryNetwork):
+    def status(self):
+        return {"state": "connected", "recovery_ap": False}
+
+
+class TimeSyncService(TimeService):
+    def status(self):
+        return {"valid": False, "last_error": "DNS failure"}
+
+
 class FakeMqtt(FakeNetwork):
     pass
 
@@ -137,6 +156,67 @@ def test_runtime_enters_recovery_when_time_is_unavailable():
     assert status["ready"] is False
     assert status["time"] is None
     assert "unavailable" in status["fault"]
+
+
+def test_runtime_clears_transient_time_fault_after_recovery():
+    clock = lambda: {"date": "2027-06-17", "time": "16:29"}
+    valid = [False]
+    service = TimeService(clock, is_valid=lambda: valid[0])
+    value = FirmwareRuntime(ApplicationController(clock(), vacation()), service)
+
+    value.step(100)
+    valid[0] = True
+    status = value.step(200)
+
+    assert status["fault"] is None
+    assert value.controller.snapshot()["fault"] is None
+
+
+def test_runtime_renders_immediately_after_vacation_change():
+    clock = lambda: {"date": "2027-06-17", "time": "16:29"}
+    display = FakeDisplay()
+    value = FirmwareRuntime(ApplicationController(clock(), None), TimeService(clock), display=display)
+
+    value.step(100)
+    value.controller.set_vacation(vacation())
+    value.step(200)
+
+    assert len(display.models) == 2
+    assert display.models[-1]["content"]["destination"] == "Rome"
+
+
+def test_runtime_renders_wifi_setup_instructions_when_recovery_ap_is_active():
+    clock = lambda: {"date": "2027-06-17", "time": "16:29"}
+    service = TimeService(clock, is_valid=lambda: False)
+    display = FakeDisplay()
+    network = RecoveryNetwork()
+    value = FirmwareRuntime(ApplicationController(clock(), vacation()), service, network=network, display=display)
+
+    value.step(100)
+    value.step(200)
+
+    assert len(display.models) == 1
+    recovery = display.models[0]
+    assert recovery["state"] == "wifi_setup"
+    assert recovery["content"]["recovery"]["ssid"] == "vacation-countdown-setup"
+    assert recovery["content"]["recovery"]["url"] == "http://192.168.4.1/settings"
+
+
+def test_runtime_shows_time_sync_recovery_when_wifi_is_connected():
+    clock = lambda: {"date": "2027-06-17", "time": "16:29"}
+    display = FakeDisplay()
+    value = FirmwareRuntime(
+        ApplicationController(clock(), vacation()),
+        TimeSyncService(clock, is_valid=lambda: False),
+        network=ConnectedNetwork(),
+        display=display,
+    )
+
+    value.step(100)
+
+    model = display.models[0]
+    assert model["content"]["status"] == "TIME SYNC ERROR"
+    assert model["content"]["recovery"]["message"] == "WAITING FOR NETWORK TIME"
 
 
 def test_runtime_does_not_start_pending_automatic_motion_without_valid_time():

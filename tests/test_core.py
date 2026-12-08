@@ -1,6 +1,6 @@
 import pytest
 
-from firmware.config import ValidationError, validate_settings, validate_vacation
+from firmware.config import DEFAULT_CHARACTER_ORDER, ValidationError, parse_manual_target, validate_settings, validate_vacation
 from firmware.app import ApplicationController
 from firmware.countdown import ACTIVE, COMPLETED, SCHEDULED, evaluate, target_for, lifecycle, days_until_departure
 from firmware.display import (
@@ -16,6 +16,21 @@ from firmware.display import (
 from firmware.motion import DEFAULT_MOTOR_STEP_INTERVAL_MS, DEFAULT_STEPS_PER_REVOLUTION, FakeDrum, default_calibration, home_drum, reconcile_targets, seed_character_positions, target_steps
 from firmware.storage import StorageError, validate_calibration
 from tools.preview import build_preview_html, svg_preview
+
+
+def test_manual_target_parser_supports_digits_blank_and_pictograph():
+    assert parse_manual_target("426") == ("4", "2", "6")
+    assert parse_manual_target("4 2") == ("4", "blank", "2")
+    assert parse_manual_target("45*") == ("4", "5", "pictograph")
+
+
+def test_airport_validation_does_not_require_str_isalnum():
+    trip = vacation(transportation={"mode": "flight", "origin": "PHL", "destination": "FCO", "flight_number": "AA 718"})
+    assert validate_vacation(trip)["transportation"]["origin"] == "PHL"
+
+
+def test_default_calibration_uses_installed_character_order():
+    assert tuple(default_calibration()["character_order"]) == DEFAULT_CHARACTER_ORDER
 
 
 def vacation(**overrides):
@@ -108,6 +123,7 @@ def test_artwork_descriptor_is_validated_separately_from_binary_asset():
 def test_settings_have_prototype_defaults():
     assert validate_settings({}) == {
         "timezone": "America/New_York",
+            "hostname": "vacation-countdown",
         "time_format": "24h",
         "animation": {"style": "staggered", "stagger_ms": 200},
     }
@@ -118,7 +134,7 @@ def test_settings_have_prototype_defaults():
 
 def test_current_motor_configuration_uses_measured_revolution():
     assert default_calibration()["steps_per_revolution"] == DEFAULT_STEPS_PER_REVOLUTION == 2048
-    assert default_calibration()["step_interval_ms"] == DEFAULT_MOTOR_STEP_INTERVAL_MS == 2
+    assert default_calibration()["step_interval_ms"] == DEFAULT_MOTOR_STEP_INTERVAL_MS == 5
 
 
 def test_motion_homes_from_active_hall_region_and_releases_coils():
@@ -160,8 +176,8 @@ def test_motion_targets_are_relative_to_configured_reference_character():
     calibration["signed_offset_steps"] = 2
 
     assert target_steps(calibration, "5") == 2
-    assert target_steps(calibration, "6") == 15
-    assert target_steps(calibration, "4") == 149
+    assert target_steps(calibration, "6") == 149
+    assert target_steps(calibration, "4") == 15
 
 
 def test_calibrated_character_positions_override_nominal_spacing():
@@ -181,8 +197,8 @@ def test_first_calibrated_character_seeds_all_positions_from_home():
     seed_character_positions(calibration, "5", 37)
 
     assert calibration["character_positions"]["5"] == 37
-    assert calibration["character_positions"]["6"] == 50
-    assert calibration["character_positions"]["4"] == 24
+    assert calibration["character_positions"]["6"] == 24
+    assert calibration["character_positions"]["4"] == 50
 
 
 def test_calibration_accepts_arbitrary_character_order():
