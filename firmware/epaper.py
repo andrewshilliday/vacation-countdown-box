@@ -202,6 +202,8 @@ class EinkRenderer:
         content = model["content"]
         if model.get("state") == "wifi_setup":
             return self._render_recovery(framebuffer, model, content)
+        if model.get("state") in ("unplanned", "completed"):
+            return self._render_trip_prompt(framebuffer, model, content)
         framebuffer.rect(0, 0, model["width"], 44, True)
         self._text(framebuffer, self.primary_font, content["branding"], 66, 30, False, 504, "branding")
         self._text(framebuffer, self.data_font, content.get("device_ip") or content["status"], 570, 29, False, 202, "status")
@@ -234,6 +236,25 @@ class EinkRenderer:
         self.panel.update(bytes(framebuffer.data))
         self._last_frame = bytes(framebuffer.data)
         self._last_model = visible_model
+        return True
+
+    def _render_trip_prompt(self, framebuffer, model, content):
+        framebuffer.rect(0, 0, model["width"], 44, True)
+        self._text(framebuffer, self.primary_font, content["branding"], 66, 30, False, 504, "branding")
+        self._text(framebuffer, self.data_font, "TIME TO PLAN", 570, 29, False, 202, "status")
+        self._text(framebuffer, self.primary_font, "READY FOR YOUR", 24, 104, True, 500, "destination")
+        self._text(framebuffer, self.primary_font, "NEXT TRIP?", 24, 155, True, 500, "destination")
+        self._text(framebuffer, self.data_font, "PLAN YOUR NEXT TRIP AT", 24, 190, True, 450, "label")
+        self._text(framebuffer, self.data_font, content["setup_url"], 24, 224, True, 500, "value")
+        # Simple suitcase/travel-card mark for the unplanned state.
+        framebuffer.rect(610, 105, 120, 78, True)
+        framebuffer.rect(635, 91, 70, 14, True)
+        framebuffer.rect(625, 119, 90, 6, False)
+        framebuffer.line(630, 183, 630, 199, True)
+        framebuffer.line(710, 183, 710, 199, True)
+        self.panel.update(bytes(framebuffer.data))
+        self._last_frame = bytes(framebuffer.data)
+        self._last_model = visible_display_model(model)
         return True
 
     def _load_recovery(self, name):

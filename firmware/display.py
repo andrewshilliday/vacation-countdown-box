@@ -145,6 +145,7 @@ def compose_display(state, vacation=None, countdown=None, settings=None):
     vacation = {} if state in ("unplanned", "completed") else (vacation or {})
     settings = settings or {}
     time_format = settings.get("time_format", "24h")
+    hostname = settings.get("hostname", "vacation-countdown")
     transportation = vacation.get("transportation") or {"mode": "none"}
     content = {
         "branding": "NEXT DEPARTURE",
@@ -156,6 +157,7 @@ def compose_display(state, vacation=None, countdown=None, settings=None):
         "date": _format_date(vacation["departure_date"]) if vacation.get("departure_date") else None,
         "time": _format_time(vacation.get("departure_time"), time_format),
         "transportation": _transport_content(transportation),
+        "setup_url": "http://" + hostname + ".local/settings",
     }
     model = display_model(state, vacation, countdown)
     model["content"] = content
