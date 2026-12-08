@@ -125,10 +125,9 @@ The recovery AP is open and uses SSID `vacation-countdown-setup` at
 ## HTTP and MQTT boundary
 
 The device serves `/`, `/clock`, `/settings`, state/configuration APIs,
-artwork upload/catalog APIs, calibration APIs, `/api/diagnostics/log` and an
-unsigned local-network `/api/update` application package endpoint. Updates are
-validated against an allowlist of application paths, written atomically and
-require a reboot; signing is intentionally deferred for this prototype.
+artwork upload/catalog APIs, calibration APIs, `/api/diagnostics/log` and a
+signed local-network `/api/update` application package endpoint. Updates use
+HMAC authentication, safe relative paths, atomic writes and require a reboot.
 
 MQTT is optional. It publishes authoritative state and availability, accepts
 validated vacation/settings/action commands, and cannot prevent normal local
@@ -137,7 +136,8 @@ operation when unavailable. Credentials are never returned in status.
 ## Prototype scope
 
 The prototype intentionally supports `America/New_York`, black-and-white E
-Ink, one vacation, local unauthenticated configuration, local USB recovery and
-optional MQTT/Home Assistant integration. OTA, grayscale, live flight data,
-multiple vacations, history, authentication and configuration
-import/export are outside the current prototype.
+Ink, one vacation, local unauthenticated configuration, local USB recovery,
+signed local-network application updates and optional MQTT/Home Assistant
+integration. Grayscale, live flight data, multiple vacations, history,
+authentication and configuration import/export are outside the current
+prototype.

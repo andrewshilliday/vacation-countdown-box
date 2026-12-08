@@ -13,9 +13,9 @@ Assistant boundary and MicroPython hardware adapters. The CrowPanel display,
 MCP23017 expander, motor driver, stepper and Hall-sensor wiring are documented
 in [docs/hardware.md](docs/hardware.md).
 
-Automatic motion is disabled by default in `firmware/main.py` until all three
-drums have been calibrated. The simulator and desktop tests do not flash,
-reset or energize hardware.
+Automatic motion is enabled in the commissioned `firmware/main.py` build and
+uses persisted calibration and homing settings. The simulator and desktop
+tests do not flash, reset or energize hardware.
 
 ## Desktop setup
 
@@ -81,9 +81,9 @@ and listing serial ports. None flashes firmware or energizes a motor.
 
 The prototype supports one vacation, `America/New_York`, pure black-and-white
 E Ink, local unauthenticated configuration and optional MQTT/Home Assistant
-integration. OTA, grayscale, cloud services, live flight data, multiple
-vacations, history, authentication and configuration import/export are outside
-the prototype.
+integration and signed local-network application updates. Grayscale, cloud
+services, live flight data, multiple vacations, history, authentication and
+configuration import/export are outside the prototype.
 
 Keep real Wi-Fi credentials and personal trip data out of Git. Review
 `git status` before committing. Use [docs/requirements.md](docs/requirements.md)

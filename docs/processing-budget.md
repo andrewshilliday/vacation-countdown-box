@@ -13,9 +13,10 @@ are peak heap use and blocking I/O, not countdown arithmetic.
 - The runtime loop is 1 ms nominal. Motor stepping is scheduled from elapsed
   time with a 5 ms default step interval; it is not tied to one step per loop.
 - Wi-Fi, HTTP and MQTT housekeeping is independently throttled to about
-  100 ms and must not block motor polling.
-- E Ink rendering occurs before starting a new automatic move and never
-  interrupts an active movement sequence.
+  100 ms; handlers must remain bounded so they do not materially delay motor
+  polling.
+- E Ink rendering occurs before starting a new automatic move and display
+  changes are deferred while an active movement sequence is running.
 - Request bodies, JSON commands, artwork and diagnostic messages are bounded.
 
 ## Board measurements
@@ -30,6 +31,6 @@ reduce retained JSON and reduce bitmap-font sizes before optimizing CPU work.
 
 ## Conclusion
 
-No known processing limit blocks the prototype. Hardware testing must still
-verify panel-driver buffers, motor timing while networking is active, and the
-actual power/reset behavior.
+No known memory limit blocks the prototype. Hardware testing must still verify
+panel-driver buffers, motor timing while networking is active, and the actual
+power/reset behavior; long HTTP responses remain a timing-sensitive area.

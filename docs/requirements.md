@@ -111,8 +111,8 @@ See [display design](display-design.md) for visual specifications.
 | MNT-04 | Provide serial USB diagnostic logging and basic web/MQTT fault reporting. No web log viewer or historical stats. |
 | MNT-05 | Support motor speed and animation tuning, E Ink diagnostic refresh and restart. |
 | SYS-01 | Persist vacation, artwork, device settings and calibration across restart; protect writes against interrupted updates. |
-| SYS-02 | Use USB for firmware and application updates during the prototype. OTA is out of scope. |
-| SYS-03 | USB updates must preserve stored configuration, artwork and calibration; do not erase device data as part of normal update instructions. |
+| SYS-02 | Use USB for firmware updates and signed local-network application packages during the prototype. |
+| SYS-03 | USB and application-package updates must preserve stored configuration, artwork and calibration; do not erase device data as part of normal update instructions. |
 | SYS-04 | Maintain modular, testable software; keep web/MQTT responsive during mechanical motion, bound hardware operations and isolate/report component faults. |
 | SYS-05 | De-energize stationary motors and avoid unnecessary E Ink refreshes. |
 

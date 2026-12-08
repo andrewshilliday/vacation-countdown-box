@@ -69,7 +69,7 @@
       text('caption',recovery?'Wi-Fi recovery display preview':`${d.state} · target ${d.target.map(drumLabel).join('')} · ${d.motion_pending?'movement pending':'position settled'}`);
     }
     async function load(){if(loading)return;loading=true;try{const [stateResponse,displayResponse]=await Promise.all([fetch('/api/state'),fetch('/api/display')]); const d=await stateResponse.json(); const preview=await displayResponse.json(); d.display=preview.display; render(d);}catch(error){text('caption','Simulator unavailable');}finally{loading=false;}}
-    load(); setInterval(load,1000);
+    load(); setInterval(load,5000);
   </script>
 </body>
 </html>

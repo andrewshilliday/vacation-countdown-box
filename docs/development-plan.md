@@ -13,7 +13,7 @@
 - Desktop tests for application, storage, rendering, Wi-Fi, MQTT, motion and
   fault-recovery behavior.
 
-## Current hardware phase
+## Current hardware validation checklist
 
 1. Copy the generated firmware assets, including `assets/recovery/`, bitmap
    fonts and artwork, to the device filesystem.
@@ -25,8 +25,8 @@
 6. Verify Wi-Fi restart, failed-credential AP recovery, time loss and return
    to valid-time operation.
 
-Automatic motion remains disabled by default in `firmware/main.py` until
-calibration is complete.
+Automatic motion is enabled in the commissioned `firmware/main.py` build after
+the persisted calibration has been verified.
 
 ## After the first ready prototype
 
@@ -35,7 +35,8 @@ calibration is complete.
   together.
 - Add additional timezone support if the project is generalized for open
   source use.
-- Consider OTA only if USB deployment becomes inconvenient.
+- Keep signed local-network application updates available for maintenance; use
+  USB for full firmware-image replacement.
 
 Grayscale E Ink, cloud services, live flight data, multiple vacations, history,
 authentication, configuration import/export and persistent manual modes are
