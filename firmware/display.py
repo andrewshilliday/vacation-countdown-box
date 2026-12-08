@@ -153,7 +153,7 @@ def compose_display(state, vacation=None, countdown=None, settings=None):
         "destination_label": "DESTINATION" if vacation.get("destination") else None,
         "destination": _text(vacation.get("destination")),
         "subtitle": _text(vacation.get("subtitle")),
-        "artwork": vacation.get("artwork"),
+        "artwork": vacation.get("artwork") or ({"kind": "builtin", "id": "tropical"} if state in ("unplanned", "completed") else None),
         "date": _format_date(vacation["departure_date"]) if vacation.get("departure_date") else None,
         "time": _format_time(vacation.get("departure_time"), time_format),
         "transportation": _transport_content(transportation),
