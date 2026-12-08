@@ -171,4 +171,13 @@ def validate_settings(value):
     time_format = value.get("time_format", "24h")
     if time_format not in ("12h", "24h"):
         raise ValidationError("time_format must be 12h or 24h")
-    return {"timezone": timezone, "hostname": hostname, "time_format": time_format, "animation": {"style": style, "stagger_ms": delay}}
+    home_before_update = value.get("home_before_update", True)
+    if not isinstance(home_before_update, bool):
+        raise ValidationError("home_before_update must be true or false")
+    return {
+        "timezone": timezone,
+        "hostname": hostname,
+        "time_format": time_format,
+        "home_before_update": home_before_update,
+        "animation": {"style": style, "stagger_ms": delay},
+    }

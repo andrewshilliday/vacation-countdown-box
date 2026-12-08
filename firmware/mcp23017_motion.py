@@ -313,7 +313,7 @@ class MCP23017Motion:
         self._phases[channel["drum"]] = channel["phase"]
         channel["steps"] += 1
 
-    def _start_channel(self, index, target):
+    def _start_channel(self, index, target, home=True):
         config = self.CHANNELS[index]
         calibration = self.calibration["drum_%d" % index]
         revolution = calibration.get("steps_per_revolution")
@@ -336,6 +336,13 @@ class MCP23017Motion:
                 "drum": index,
             }
         )
+        if not home:
+            current = self._manual_positions[index]
+            if current is None:
+                raise RuntimeError("all drums must be homed before a direct update")
+            target_position = target_steps(calibration, target)
+            channel["phase_name"] = "target"
+            channel["target_steps"] = (target_position - current) % revolution
         self._channels.append(channel)
 
     def start(self, request, now_ms=None):
@@ -347,9 +354,12 @@ class MCP23017Motion:
         if len(target) != len(self.CHANNELS):
             raise ValueError("motion target must contain three characters")
         now_ms = self.clock() if now_ms is None else now_ms
+        home_all = request.get("home_all", True)
+        if not home_all and any(position is None for position in self._manual_positions):
+            raise RuntimeError("all drums must be homed before a direct update")
         self._channels = []
         for index, character in enumerate(target):
-            self._start_channel(index, character)
+            self._start_channel(index, character, home_all)
             self._channels[-1]["next_start"] = now_ms + index * request.get("animation", {}).get("stagger_ms", 0)
         self._active = True
 

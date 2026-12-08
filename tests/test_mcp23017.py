@@ -41,6 +41,42 @@ def test_enabled_motion_uses_forward_sequence_on_all_channels():
     assert expander._output_shadow["B"] == 0x09
 
 
+def test_direct_motion_skips_homing_when_all_drums_are_already_homed():
+    i2c = FakeI2C()
+    expander = MCP23017(i2c)
+    calibration = {"drum_%d" % index: default_calibration() for index in range(3)}
+    for value in calibration.values():
+        value["character_positions"] = dict(value["character_positions"], **{"0": 10, "blank": 0})
+    motion = MCP23017Motion(expander, calibration, enabled=True, clock=lambda: 0)
+    motion._manual_positions = [0, 0, 0]
+    motion._manual_desired = [0, 0, 0]
+
+    motion.start(
+        {"target": ("0", "0", "0"), "home_all": False, "animation": {"stagger_ms": 0}},
+        0,
+    )
+
+    assert all(channel["phase_name"] == "target" for channel in motion._channels)
+    assert motion.operation_state == "moving"
+
+
+def test_direct_motion_requires_homed_drums():
+    i2c = FakeI2C()
+    expander = MCP23017(i2c)
+    calibration = {"drum_%d" % index: default_calibration() for index in range(3)}
+    motion = MCP23017Motion(expander, calibration, enabled=True, clock=lambda: 0)
+
+    try:
+        motion.start(
+            {"target": ("blank", "blank", "blank"), "home_all": False, "animation": {"stagger_ms": 0}},
+            0,
+        )
+    except RuntimeError as error:
+        assert "homed" in str(error)
+    else:
+        raise AssertionError("direct motion must require a known homed position")
+
+
 def test_manual_steps_preserve_coil_phase_between_released_moves():
     i2c = FakeI2C()
     expander = MCP23017(i2c)

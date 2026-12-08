@@ -68,8 +68,9 @@ The lifecycle is:
 4. If time is unavailable, do not calculate or animate a countdown. When the
    setup AP is active, show its SSID, settings URL and QR codes on E Ink.
 5. With valid time, evaluate unplanned, scheduled, active or completed state.
-6. Home and reconcile all automatic targets when required; do not replay
-   missed daily movements.
+6. Home and reconcile automatic targets when required by the persisted motion
+   setting; do not replay missed daily movements. Startup and explicit
+   collective homing always establish the physical reference first.
 
 Completed trips return to the unplanned presentation. Active trips display the
 calibrated pictograph on all three drums. Countdown values are three digits and
@@ -93,6 +94,11 @@ any selected combination of drums, moves selected drums through their recorded
 character positions together, and pauses between positions so physical
 alignment can be inspected. It requires the selected drums to be homed and
 fully recorded.
+
+The device settings include a persisted automatic pre-update homing choice.
+It defaults to enabled. When disabled, automatic target changes move directly
+only while all drums have a known homed position; startup and explicit
+collective homing are not skipped.
 
 The current hardware configuration uses 1:1 gearing, full-step drive and a
 2048-step starting value per Hall cycle. Each drum's measured value and

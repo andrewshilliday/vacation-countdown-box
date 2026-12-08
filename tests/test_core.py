@@ -123,11 +123,15 @@ def test_artwork_descriptor_is_validated_separately_from_binary_asset():
 def test_settings_have_prototype_defaults():
     assert validate_settings({}) == {
         "timezone": "America/New_York",
-            "hostname": "vacation-countdown",
+        "hostname": "vacation-countdown",
         "time_format": "24h",
+        "home_before_update": True,
         "animation": {"style": "staggered", "stagger_ms": 200},
     }
     assert validate_settings({"time_format": "12h"})["time_format"] == "12h"
+    assert validate_settings({"home_before_update": False})["home_before_update"] is False
+    with pytest.raises(ValidationError):
+        validate_settings({"home_before_update": "false"})
     with pytest.raises(ValidationError):
         validate_settings({"time_format": "iso"})
 
@@ -322,6 +326,32 @@ def test_application_controller_is_authoritative_for_vacation_and_motion():
     assert snapshot["motion_pending"]
     assert controller.take_motion_request()["target"] == ("0", "0", "2")
     assert not controller.snapshot()["motion_pending"]
+
+
+def test_home_before_update_setting_keeps_startup_home_but_allows_direct_updates():
+    controller = ApplicationController(
+        now("2027-06-17", "16:29"),
+        vacation(),
+        settings={"home_before_update": False},
+    )
+
+    assert controller.take_motion_request()["home_all"] is True
+    controller.set_vacation(vacation(departure_date="2027-06-20"))
+
+    assert controller.take_motion_request()["home_all"] is False
+
+
+def test_explicit_home_action_overrides_direct_update_setting():
+    controller = ApplicationController(
+        now("2027-06-17", "16:29"),
+        vacation(),
+        settings={"home_before_update": False},
+    )
+    controller.take_motion_request()
+
+    controller.request_action("home_all")
+
+    assert controller.take_motion_request()["home_all"] is True
 
 
 def test_runtime_snapshot_separates_static_display_model():

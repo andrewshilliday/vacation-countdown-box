@@ -16,6 +16,7 @@ class ApplicationController:
         self.settings = validate_settings(settings)
         self._target = None
         self._motion_pending = True
+        self._home_pending = True
         self._display_refresh_pending = False
         self._last_error = None
         self._recompute()
@@ -28,6 +29,8 @@ class ApplicationController:
         target = result["target"]
         if self._target is None or target != self._target:
             self._motion_pending = True
+            if self._target is None or self.settings["home_before_update"]:
+                self._home_pending = True
         self.vacation = proposed_vacation
         self.now = proposed_now
         self._target = target
@@ -57,6 +60,7 @@ class ApplicationController:
         self._display_refresh_pending = True
         if action in ("home_and_refresh", "home_all"):
             self._motion_pending = True
+            self._home_pending = True
         return self.snapshot()
 
     def take_display_refresh_request(self):
@@ -72,6 +76,7 @@ class ApplicationController:
             "target": self._target,
             "evaluation": self._evaluation,
             "motion_pending": self._motion_pending,
+            "home_pending": self._home_pending,
             "display_refresh_pending": self._display_refresh_pending,
             "last_error": self._last_error,
         }
@@ -83,21 +88,24 @@ class ApplicationController:
         self._target = state["target"]
         self._evaluation = state["evaluation"]
         self._motion_pending = state["motion_pending"]
+        self._home_pending = state["home_pending"]
         self._display_refresh_pending = state["display_refresh_pending"]
         self._last_error = state["last_error"]
 
     def requeue_motion(self):
         """Retry the latest desired target after a failed hardware request."""
         self._motion_pending = True
+        self._home_pending = True
         return self.snapshot()
 
     def take_motion_request(self):
         request = {
             "target": tuple(self._target),
-            "home_all": self._motion_pending,
+            "home_all": self._home_pending,
             "animation": self.settings["animation"],
         }
         self._motion_pending = False
+        self._home_pending = False
         return request
 
     def apply_command(self, command):

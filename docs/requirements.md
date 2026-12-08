@@ -47,14 +47,15 @@ Example: depart June 18 at 16:30 local; at June 15 16:30 display 003, June 16 16
 | MOT-01 | Independently drive three 12-position split-flap mechanisms, each with a stepper driver and digital Hall sensor. |
 | MOT-02 | Support digits 0–9, a blank, and one pictograph position per drum. The physical sequence is configurable and the pictograph artwork is not interpreted by software. |
 | MOT-03 | Use the Hall activation edge as the repeatable physical reference. If already active, leave the active region and seek the next activation edge. No magnetic threshold or signal characterization. |
-| MOT-04 | Automatically home all three mechanisms on startup and whenever the automatic target changes (including lifecycle changes); then advance to the desired characters. Even unchanged individual characters participate. |
-| MOT-05 | During normal automatic display changes provide an intentional audible mechanical cycle by homing/reconciling each drum before its target. The installed motor travel and sound are verified during commissioning. |
+| MOT-04 | Home all three mechanisms on startup and, when enabled by the persisted device setting, whenever the automatic target changes (including lifecycle changes); then advance to the desired characters. Even unchanged individual characters participate in a homed update. |
+| MOT-05 | When automatic pre-update homing is enabled, provide an intentional audible mechanical cycle by homing/reconciling each drum before its target. The installed motor travel and sound are verified during commissioning. |
 | MOT-06 | Use forward-only motion; support signed alignment offsets without reversing the mechanism. |
 | MOT-07 | Support simultaneous, staggered and sequential animations; staggered is the default, with configurable delay. Persist animation settings. |
 | MOT-08 | Allow a manual collective mechanical refresh/homing that restores the current automatic target. |
 | MOT-09 | Bound reference search travel and stop/report a failure; de-energize motors when stationary or stopped on fault. |
 | MOT-10 | Support individual reference character, alignment offset, character order and steps-per-revolution settings; support motor speed tuning. |
 | MOT-11 | Mechanism control shall handle arbitrary installed character combinations, including blanks and special positions, without interpreting their visual artwork. |
+| MOT-12 | Provide a persisted setting to home before each automatic update or move directly when all drums have a known homed position. Startup homing and explicit collective homing always remain available. |
 
 ## 5. E Ink
 
@@ -81,7 +82,7 @@ See [display design](display-design.md) for visual specifications.
 | WEB-03 | Allow IP access and `http://vacation-countdown.local` where mDNS is supported by the network/platform. |
 | WEB-04 | No user accounts or application password protection. Local-network use only. |
 | WEB-05 | Provide live preview and a single validated Set Next Departure/save operation. Show current configuration, device status and basic hardware faults. |
-| WEB-06 | Provide Wi-Fi, time zone, MQTT and animation configuration; support clearing a vacation. |
+| WEB-06 | Provide Wi-Fi, time zone, MQTT and animation configuration, including automatic pre-update homing behavior; support clearing a vacation. |
 | WEB-07 | Allow configuration access when normal operation is unavailable; do not require a working MQTT broker. |
 | NET-01 | On first boot or failed Wi-Fi setup, expose a temporary Wi-Fi configuration access point; automatically reconnect/retry. |
 | NET-02 | With Wi-Fi and valid time, enter normal operation; otherwise enter setup/recovery. No battery-backed RTC, offline countdown estimation or missed-animation replay. |
@@ -126,6 +127,7 @@ The following choices are current prototype decisions. Values exposed in Setting
 - Use the configurable character IDs `0`–`9`, `blank`, and `pictograph`; do not interpret the pictograph artwork in software.
 - Reject vacations requiring more than 999 displayed days. Never silently wrap or misrepresent a number.
 - Use staggered motor animation with a 200 ms start delay parameter by default. Use 5 ms motor stepping and 2,048 full steps per Hall cycle as the starting values for the current 1:1 configuration, then store per-drum measured values in Settings. Keep motor speed, homing bound, physical character order, and per-character positions editable through calibration.
+- Home on startup and before automatic target changes by default. Allow experienced users to disable pre-update homing after the drums have been homed and calibrated; direct updates must never be attempted from an unknown physical position.
 - Use black-and-white E Ink only.
 - Use Barlow Condensed for the Classic Departures display and IBM Plex Mono for flight and other structured travel information.
 - Use generous input-safety limits separate from display-fit limits. Measure text using the selected font, choose the largest available size that fits its approved region, and apply an ellipsis at the smallest size when necessary. Do not reject ordinary destination or travel text solely because of character count.
