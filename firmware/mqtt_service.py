@@ -38,6 +38,7 @@ class MqttService:
         self._started = False
         self._connected = False
         self._next_connect_ms = 0
+        self._connect_job = None
         self._last_diagnostics = None
         self.restart_callback = None
         self._subscribed_to_changes = hasattr(self.application, "subscribe")
@@ -50,6 +51,7 @@ class MqttService:
     def start(self):
         if hasattr(self.transport, "connect"):
             self._started = True
+            self._next_connect_ms = 5000
             return
         self._subscribe_and_publish()
 
@@ -88,12 +90,25 @@ class MqttService:
             return None
         now_ms = 0 if now_ms is None else now_ms
         if not self._connected:
+            if self._connect_job is not None:
+                if not self._connect_job["done"]:
+                    return None
+                job = self._connect_job
+                self._connect_job = None
+                if job["error"] is not None:
+                    self.last_error = str(job["error"])
+                    self._next_connect_ms = now_ms + 30000
+                    print("MQTT connect error: " + self.last_error)
+                else:
+                    self._connected = True
+                return None
             if now_ms < self._next_connect_ms:
                 return None
             try:
-                self.transport.connect()
-                self._subscribe_and_publish()
-                self._connected = True
+                import _thread
+                job = {"done": False, "error": None}
+                self._connect_job = job
+                _thread.start_new_thread(self._connect_worker, (job,))
             except Exception as error:
                 self.last_error = str(error)
                 self._next_connect_ms = now_ms + 30000
@@ -116,6 +131,14 @@ class MqttService:
                 self._next_connect_ms = now_ms + 30000
                 return None
         return None
+
+    def _connect_worker(self, job):
+        try:
+            self.transport.connect()
+            self._subscribe_and_publish()
+        except Exception as error:
+            job["error"] = error
+        job["done"] = True
 
 
     def publish_availability(self, status):
