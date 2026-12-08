@@ -33,8 +33,12 @@ SINGLE_ARTWORKS = (
 )
 
 
-def to_pbm(image, stretch=False):
+def to_pbm(image, stretch=False, trim=False):
     image = image.convert("L")
+    if trim:
+        bounds = ImageOps.invert(image).getbbox()
+        if bounds:
+            image = image.crop(bounds)
     target = (ARTWORK_WIDTH - 8, ARTWORK_HEIGHT - 8)
     image = image.resize(target) if stretch else ImageOps.contain(image, target)
     canvas = Image.new("L", (ARTWORK_WIDTH, ARTWORK_HEIGHT), 255)
@@ -61,7 +65,10 @@ def build(source, output_dir):
         manifest.append({"id": identifier, "label": label})
     for identifier, label, source_name in SINGLE_ARTWORKS:
         image = Image.open(source.parent / source_name)
-        (output_dir / (identifier + ".pbm")).write_bytes(to_pbm(image, stretch=identifier == "tropical"))
+        is_tropical = identifier == "tropical"
+        (output_dir / (identifier + ".pbm")).write_bytes(
+            to_pbm(image, stretch=is_tropical, trim=is_tropical)
+        )
         manifest.append({"id": identifier, "label": label})
     (output_dir / "manifest.json").write_text(__import__("json").dumps(manifest, indent=2) + "\n", encoding="utf-8")
 
