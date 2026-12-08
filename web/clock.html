@@ -17,7 +17,7 @@
     .case{background:linear-gradient(145deg,#4c4a45,#22211f 45%,#111);border:14px solid #292825;border-radius:22px;padding:22px;box-shadow:0 20px 55px #000b, inset 0 0 0 2px #67645c}
     .epaper{display:block;width:100%;height:auto;aspect-ratio:792/272;background:#fff}
     .drum-deck{margin:18px auto 0;max-width:690px;display:grid;grid-template-columns:repeat(3,1fr);gap:clamp(10px,3vw,28px);padding:14px 9%;background:#171614;border:4px solid #080808;border-radius:12px;box-shadow:0 5px 0 #514d42,inset 0 2px 10px #000}
-    .drum-label{text-align:center;color:#9d9a91;font:clamp(.55rem,1.2vw,.8rem) 'IBM Plex Mono',monospace;letter-spacing:.12em;margin-bottom:5px}.drum-window{background:#050505;border:5px solid #817b6e;border-radius:7px;padding:4px;box-shadow:inset 0 0 12px #000;overflow:hidden}.drum{height:clamp(52px,9vw,90px);display:grid;place-items:center;background:linear-gradient(#292929,#111 48%,#292929);color:#f5f1e7;font:700 clamp(2.4rem,7vw,5rem) 'IBM Plex Mono',monospace;text-shadow:0 2px 0 #000}.blank{color:#555}.caption{text-align:center;color:#aaa;font-size:.8rem;margin:1rem 0 0}
+    .drum-label{text-align:center;color:#9d9a91;font:clamp(.55rem,1.2vw,.8rem) 'IBM Plex Mono',monospace;letter-spacing:.12em;margin-bottom:5px}.drum-window{background:#050505;border:5px solid #817b6e;border-radius:7px;padding:4px;box-shadow:inset 0 0 12px #000;overflow:hidden}.drum{height:clamp(52px,9vw,90px);display:grid;place-items:center;background:linear-gradient(#292929,#111 48%,#292929);color:#f5f1e7;font:700 clamp(2.4rem,7vw,5rem) 'IBM Plex Mono',monospace;text-shadow:0 2px 0 #000}.drum.pictograph{font-family:system-ui,sans-serif;font-size:clamp(2.2rem,6vw,4.2rem)}.blank{color:#555}.caption{text-align:center;color:#aaa;font-size:.8rem;margin:1rem 0 0}
     @media(max-width:600px){body{padding:1rem}.case{border-width:8px;padding:10px}.drum-deck{padding:10px 6%}.details{gap:1%}.detail-value{font-size:.62rem}}
   </style>
 </head>
@@ -37,11 +37,12 @@
   <script>
     const byId=id=>document.getElementById(id);
     const text=(id,value)=>{byId(id).textContent=value||'';};
+    const drumLabel=value=>value==='blank'?'':value==='pictograph'?'🌴':value;
     function render(d){
       const recovery=new URLSearchParams(location.search).has('recovery');
       byId('epaper').src=`/api/epaper.png?${Date.now()}`;
-      d.target.forEach((value,i)=>{const el=byId('drum-'+i); el.textContent=value==='blank'?'—':value; el.classList.toggle('blank',value==='blank');});
-      text('caption',recovery?'Wi-Fi recovery display preview':`${d.state} · target ${d.target.join('')} · ${d.motion_pending?'movement pending':'position settled'}`);
+      d.target.forEach((value,i)=>{const el=byId('drum-'+i); el.textContent=drumLabel(value); el.classList.toggle('blank',value==='blank'); el.classList.toggle('pictograph',value==='pictograph');});
+      text('caption',recovery?'Wi-Fi recovery display preview':`${d.state} · target ${d.target.map(drumLabel).join('')} · ${d.motion_pending?'movement pending':'position settled'}`);
     }
     async function load(){try{const [stateResponse,displayResponse]=await Promise.all([fetch('/api/state'),fetch('/api/display')]); const d=await stateResponse.json(); const preview=await displayResponse.json(); d.display=preview.display; render(d);}catch(error){text('caption','Simulator unavailable');}}
     load(); setInterval(load,1000);
