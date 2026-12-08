@@ -151,7 +151,7 @@ class EinkRenderer:
             return self._render_recovery(framebuffer, model, content)
         framebuffer.rect(0, 0, model["width"], 44, True)
         self._text(framebuffer, self.primary_font, content["branding"], 66, 30, False, 504, "branding")
-        self._text(framebuffer, self.data_font, content["status"], 570, 29, False, 202, "status")
+        self._text(framebuffer, self.data_font, content.get("device_ip") or content["status"], 570, 29, False, 202, "status")
         self._text(framebuffer, self.data_font, content["destination_label"], 20, 73, True, 531, "label")
         self._text(framebuffer, self.primary_font, content["destination"], 20, 139, True, 531, "destination")
         self._text(framebuffer, self.primary_font, content["subtitle"], 20, 170, True, 531, "subtitle")

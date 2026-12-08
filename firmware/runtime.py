@@ -77,6 +77,7 @@ class FirmwareRuntime:
         self._last_http_poll = None
         self._last_time_poll = None
         self._boot_started_ms = None
+        self._last_startup_ip = None
 
     def _poll(self, adapter, now_ms):
         if adapter is not None and hasattr(adapter, "poll"):
@@ -145,10 +146,12 @@ class FirmwareRuntime:
             self.controller.requeue_motion()
             self._set_fault(error)
 
-    def _render_if_changed(self):
+    def _render_if_changed(self, startup_ip=None):
         if self.display is None:
             return
         model = self.controller.display_snapshot()
+        if startup_ip:
+            model["content"]["device_ip"] = startup_ip
         visible_model = visible_display_model(model)
         force = self.controller.take_display_refresh_request()
         if visible_model == self._last_display and not force:
@@ -222,11 +225,17 @@ class FirmwareRuntime:
         display_refresh_pending = self.controller.snapshot().get("display_refresh_pending", False)
         if time_changed:
             self.application.set_now(current)
-        if time_changed or display_refresh_pending:
+        startup_ip = None
+        if self._boot_started_ms is not None and now_ms - self._boot_started_ms < self.BOOT_IP_DISPLAY_MS:
+            network_status = self.network.status() if self.network and hasattr(self.network, "status") else {}
+            startup_ip = network_status.get("ip")
+        startup_ip_changed = startup_ip != self._last_startup_ip
+        self._last_startup_ip = startup_ip
+        if time_changed or display_refresh_pending or startup_ip_changed:
             # A panel update may block for a significant fraction of a
             # second; only render when the visible minute actually changes.
             try:
-                self._render_if_changed()
+                self._render_if_changed(startup_ip)
             except Exception as error:
                 self._set_fault(error)
         self._poll_motion(now_ms)
