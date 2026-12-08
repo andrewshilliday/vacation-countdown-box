@@ -92,7 +92,7 @@ class FirmwareRuntime:
         try:
             self._poll(adapter, now_ms)
         except Exception as error:
-            self._set_fault(error)
+            self._set_fault(error, type(adapter).__name__ if adapter is not None else "service")
 
     def _poll_service(self, adapter, now_ms, last_poll):
         if last_poll is None or now_ms - last_poll >= self.service_interval_ms:
@@ -100,8 +100,8 @@ class FirmwareRuntime:
             return now_ms
         return last_poll
 
-    def _set_fault(self, error):
-        self.last_error = str(error)
+    def _set_fault(self, error, source="runtime"):
+        self.last_error = source + ": " + str(error)
         self.controller.record_fault(self.last_error)
         print("FAULT: " + self.last_error)
         if _sys is not None and hasattr(_sys, "print_exception"):
@@ -120,7 +120,7 @@ class FirmwareRuntime:
             try:
                 self.motion.poll(now_ms)
             except Exception as error:
-                self._set_fault(error)
+                self._set_fault(error, "motion")
             return
         if self._motion_active:
             try:
@@ -132,7 +132,7 @@ class FirmwareRuntime:
                 # collective home/reconcile request rather than assuming the
                 # open-loop physical position is still known.
                 self.controller.requeue_motion()
-                self._set_fault(error)
+                self._set_fault(error, "motion")
                 return
             if done:
                 self._motion_active = False
@@ -151,7 +151,7 @@ class FirmwareRuntime:
             self._motion_started_at = now_ms
         except Exception as error:
             self.controller.requeue_motion()
-            self._set_fault(error)
+            self._set_fault(error, "motion")
 
     def _render_if_changed(self, startup_ip=None):
         if self.display is None:
@@ -218,7 +218,7 @@ class FirmwareRuntime:
             try:
                 self._render_recovery_if_changed()
             except Exception as render_error:
-                self._set_fault(render_error)
+                self._set_fault(render_error, "recovery-display")
             return self.status()
 
         time_changed = current != self.last_time
@@ -244,7 +244,7 @@ class FirmwareRuntime:
             try:
                 self._render_if_changed(startup_ip)
             except Exception as error:
-                self._set_fault(error)
+                self._set_fault(error, "display")
         self._poll_motion(now_ms)
 
         snapshot = self.controller.snapshot()
