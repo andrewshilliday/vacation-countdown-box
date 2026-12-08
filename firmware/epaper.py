@@ -132,10 +132,7 @@ class EinkRenderer:
         output = bytearray()
         for offset in range(0, len(self._last_frame), row_bytes):
             for value in self._last_frame[offset:offset + row_bytes]:
-                reversed_value = 0
-                for bit in range(8):
-                    reversed_value = (reversed_value << 1) | ((value >> bit) & 1)
-                output.append(reversed_value)
+                output.append(value)
         return b"P4\n%d %d\n" % (DISPLAY_WIDTH, DISPLAY_HEIGHT) + bytes(output)
 
     def png(self):
@@ -147,10 +144,7 @@ class EinkRenderer:
         for offset in range(0, len(self._last_frame), row_bytes):
             raw.append(0)
             for value in self._last_frame[offset:offset + row_bytes]:
-                reversed_value = 0
-                for bit in range(8):
-                    reversed_value = (reversed_value << 1) | ((value >> bit) & 1)
-                raw.append(reversed_value)
+                raw.append(value)
         compressed = bytearray(b"\x78\x01")
         remaining = bytes(raw)
         while remaining:
