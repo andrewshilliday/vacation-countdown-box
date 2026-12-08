@@ -34,6 +34,7 @@ class MqttService:
         self.transport = transport
         self.application = application or controller
         self.diagnostics = diagnostics
+        self.last_error = None
         self._subscribed_to_changes = hasattr(self.application, "subscribe")
         if self._subscribed_to_changes:
             self.application.subscribe(self._on_application_change)
@@ -58,7 +59,13 @@ class MqttService:
     def poll(self, now_ms=None):
         """Service pending inbound MQTT data without blocking other adapters."""
         if hasattr(self.transport, "poll"):
-            return self.transport.poll(now_ms)
+            try:
+                self.last_error = None
+                return self.transport.poll(now_ms)
+            except Exception as error:
+                self.last_error = str(error)
+                print("MQTT poll error: " + self.last_error)
+                return None
         return None
 
     def publish_availability(self, status):
