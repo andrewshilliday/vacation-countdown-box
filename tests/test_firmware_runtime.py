@@ -32,7 +32,7 @@ class RecoveryNetwork(FakeNetwork):
 
 class ConnectedNetwork(RecoveryNetwork):
     def status(self):
-        return {"state": "connected", "recovery_ap": False}
+        return {"state": "connected", "recovery_ap": False, "ip": "192.168.1.20"}
 
 
 class TimeSyncService(TimeService):
@@ -77,6 +77,10 @@ class FakeMotion:
             raise RuntimeError("motion poll failed")
         self.polls.append(now_ms)
         return self.done
+
+
+class HomingMotion(FakeMotion):
+    operation_state = "homing"
 
 
 def runtime(clock, **adapters):
@@ -183,6 +187,24 @@ def test_runtime_renders_immediately_after_vacation_change():
 
     assert len(display.models) == 2
     assert display.models[-1]["content"]["destination"] == "Rome"
+
+
+def test_runtime_only_shows_ip_during_initial_boot_window():
+    clock = lambda: {"date": "2027-06-17", "time": "16:29"}
+    display = FakeDisplay()
+    value = FirmwareRuntime(
+        ApplicationController(clock(), vacation()),
+        TimeService(clock),
+        network=ConnectedNetwork(),
+        display=display,
+        motion=HomingMotion(),
+    )
+
+    value.step(100)
+    assert display.models[-1]["content"]["device_ip"] == "192.168.1.20"
+
+    value.step(value.BOOT_IP_DISPLAY_MS + 100)
+    assert "device_ip" not in display.models[-1]["content"]
 
 
 def test_runtime_renders_wifi_setup_instructions_when_recovery_ap_is_active():

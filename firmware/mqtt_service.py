@@ -238,7 +238,12 @@ class MqttService:
             "ip_address": {"component": "sensor", "name": "IP address", "state_path": "device.network.ip", "icon": "mdi:ip"},
             "time_valid": {"component": "binary_sensor", "name": "Time synchronized", "state_path": "device.time.valid", "icon": "mdi:clock-check"},
             "motion_state": {"component": "sensor", "name": "Motion state", "state_path": "device.motion.operation_state", "icon": "mdi:rotate-3d"},
-            "fault": {"component": "sensor", "name": "Device fault", "state_path": "fault", "icon": "mdi:alert-circle"},
+            "fault": {
+                "component": "sensor",
+                "name": "Device fault",
+                "value_template": "{{ value_json.fault or 'none' }}",
+                "icon": "mdi:alert-circle",
+            },
             "refresh": {
                 "component": "button",
                 "name": "Refresh display",
@@ -272,6 +277,8 @@ class MqttService:
             }
             if "state_path" in entity:
                 payload["value_template"] = "{{ value_json." + entity.pop("state_path") + " }}"
+            if "value_template" in entity:
+                payload["value_template"] = entity.pop("value_template")
             if "unit" in entity:
                 payload["unit_of_measurement"] = entity.pop("unit")
             if "command_topic" in entity:

@@ -61,6 +61,20 @@ def test_start_publishes_availability_state_and_home_assistant_discovery():
     assert "display" not in payloads(transport, STATE_TOPIC)[-1]
 
 
+def test_fault_discovery_maps_clear_fault_to_explicit_none_state():
+    transport = FakeTransport()
+    service = MqttService(ApplicationController(now()), transport)
+
+    service.start()
+
+    topic, payload, retained = next(
+        item for item in transport.published
+        if item[0] == "homeassistant/sensor/vacation-countdown/fault/config"
+    )
+    assert retained is True
+    assert json.loads(payload)["value_template"] == "{{ value_json.fault or 'none' }}"
+
+
 def test_vacation_command_updates_controller_and_publishes_state():
     transport = FakeTransport()
     service = MqttService(ApplicationController(now()), transport)
