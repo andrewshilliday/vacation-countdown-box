@@ -41,6 +41,8 @@ and uses the available space for the date/time presentation.
 ## Content behavior
 
 Unplanned/completed states show the invitation to plan a trip and blank drums.
+The prompt artwork region alternates every 10 seconds between the static
+invitation artwork and a bundled QR code for `http://vacation-countdown.local/`.
 Scheduled states show the destination, optional subtitle, artwork, departure
 date/time and transportation details. Active states preserve the trip details
 and use `BON VOYAGE` unless a valid status override is configured.

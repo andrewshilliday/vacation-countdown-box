@@ -48,6 +48,7 @@ class FirmwareRuntime:
     """
 
     BOOT_IP_DISPLAY_MS = 15 * 1000
+    TRIP_PROMPT_TOGGLE_MS = 10 * 1000
 
     def __init__(
         self,
@@ -85,6 +86,10 @@ class FirmwareRuntime:
         self._boot_started_ms = None
         self._startup_ip_overlay = None
         self._display_deferred = False
+        self._trip_prompt_state = None
+        self._trip_prompt_mode = "artwork"
+        self._trip_prompt_next_toggle_ms = None
+        self._trip_prompt_toggle_pending = False
 
     def _poll(self, adapter, now_ms):
         if adapter is not None and hasattr(adapter, "poll"):
@@ -161,10 +166,36 @@ class FirmwareRuntime:
             self.motion is not None and getattr(self.motion, "maintenance_active", False)
         )
 
+    def _update_trip_prompt(self, now_ms, motion_busy):
+        state = self.controller.snapshot().get("state")
+        if state not in ("unplanned", "completed"):
+            changed = self._trip_prompt_state is not None
+            self._trip_prompt_state = None
+            self._trip_prompt_mode = "artwork"
+            self._trip_prompt_next_toggle_ms = None
+            self._trip_prompt_toggle_pending = False
+            return changed
+        if state != self._trip_prompt_state:
+            self._trip_prompt_state = state
+            self._trip_prompt_mode = "artwork"
+            self._trip_prompt_next_toggle_ms = now_ms + self.TRIP_PROMPT_TOGGLE_MS
+            self._trip_prompt_toggle_pending = False
+            return True
+        if self._trip_prompt_next_toggle_ms is not None and now_ms >= self._trip_prompt_next_toggle_ms:
+            self._trip_prompt_toggle_pending = True
+            self._trip_prompt_next_toggle_ms = now_ms + self.TRIP_PROMPT_TOGGLE_MS
+        if self._trip_prompt_toggle_pending and not motion_busy:
+            self._trip_prompt_mode = "qr" if self._trip_prompt_mode == "artwork" else "artwork"
+            self._trip_prompt_toggle_pending = False
+            return True
+        return False
+
     def _render_if_changed(self, startup_ip=None):
         if self.display is None:
             return
         model = self.controller.display_snapshot()
+        if model.get("state") in ("unplanned", "completed"):
+            model["content"]["trip_prompt_mode"] = self._trip_prompt_mode
         if startup_ip:
             model["content"]["device_ip"] = startup_ip
         visible_model = visible_display_model(model)
@@ -253,7 +284,9 @@ class FirmwareRuntime:
             self._startup_ip_overlay = None
             startup_ip_changed = True
         startup_ip = self._startup_ip_overlay
-        display_needs_attention = time_changed or display_refresh_pending or startup_ip_changed or self._display_deferred
+        motion_busy = self._motion_busy()
+        trip_prompt_changed = self._update_trip_prompt(now_ms, motion_busy)
+        display_needs_attention = time_changed or display_refresh_pending or startup_ip_changed or trip_prompt_changed or self._display_deferred
         if display_needs_attention and motion_busy:
             self._display_deferred = True
         elif display_needs_attention:
