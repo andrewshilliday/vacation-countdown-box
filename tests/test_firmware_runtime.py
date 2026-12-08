@@ -192,18 +192,23 @@ def test_runtime_renders_immediately_after_vacation_change():
 def test_runtime_only_shows_ip_during_initial_boot_window():
     clock = lambda: {"date": "2027-06-17", "time": "16:29"}
     display = FakeDisplay()
+    motion = HomingMotion()
     value = FirmwareRuntime(
         ApplicationController(clock(), vacation()),
         TimeService(clock),
         network=ConnectedNetwork(),
         display=display,
-        motion=HomingMotion(),
+        motion=motion,
     )
 
     value.step(100)
     assert display.models[-1]["content"]["device_ip"] == "192.168.1.20"
 
+    motion.done = True
     value.step(value.BOOT_IP_DISPLAY_MS + 100)
+    assert display.models[-1]["content"]["device_ip"] == "192.168.1.20"
+
+    value.step(value.BOOT_IP_DISPLAY_MS + 200)
     assert "device_ip" not in display.models[-1]["content"]
 
 

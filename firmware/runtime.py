@@ -83,7 +83,8 @@ class FirmwareRuntime:
         self._last_http_poll = None
         self._last_time_poll = None
         self._boot_started_ms = None
-        self._last_startup_ip = None
+        self._startup_ip_overlay = None
+        self._display_deferred = False
 
     def _poll(self, adapter, now_ms):
         if adapter is not None and hasattr(adapter, "poll"):
@@ -155,6 +156,11 @@ class FirmwareRuntime:
             self.controller.requeue_motion()
             self._set_fault(error, "motion")
 
+    def _motion_busy(self):
+        return self._motion_active or bool(
+            self.motion is not None and getattr(self.motion, "maintenance_active", False)
+        )
+
     def _render_if_changed(self, startup_ip=None):
         if self.display is None:
             return
@@ -171,7 +177,7 @@ class FirmwareRuntime:
         self._last_display = visible_model
 
     def _render_recovery_if_changed(self):
-        if self.display is None:
+        if self.display is None or self._motion_busy():
             return
         network_status = self.network.status() if self.network and hasattr(self.network, "status") else {}
         time_status = self.time_service.status() if hasattr(self.time_service, "status") else {}
@@ -234,18 +240,28 @@ class FirmwareRuntime:
         display_refresh_pending = self.controller.snapshot().get("display_refresh_pending", False)
         if time_changed:
             self.application.set_now(current)
-        startup_ip = None
+        startup_ip_changed = False
         boot_window_active = self._boot_started_ms is not None and now_ms - self._boot_started_ms < self.BOOT_IP_DISPLAY_MS
-        if boot_window_active:
+        motion_busy = self._motion_busy()
+        if self._startup_ip_overlay is None and boot_window_active and not motion_busy:
             network_status = self.network.status() if self.network and hasattr(self.network, "status") else {}
             startup_ip = network_status.get("ip")
-        startup_ip_changed = startup_ip != self._last_startup_ip
-        self._last_startup_ip = startup_ip
-        if time_changed or display_refresh_pending or startup_ip_changed:
+            if startup_ip:
+                self._startup_ip_overlay = startup_ip
+                startup_ip_changed = True
+        elif self._startup_ip_overlay is not None and not boot_window_active and not motion_busy:
+            self._startup_ip_overlay = None
+            startup_ip_changed = True
+        startup_ip = self._startup_ip_overlay
+        display_needs_attention = time_changed or display_refresh_pending or startup_ip_changed or self._display_deferred
+        if display_needs_attention and motion_busy:
+            self._display_deferred = True
+        elif display_needs_attention:
             # A panel update may block for a significant fraction of a
             # second; only render when the visible minute actually changes.
             try:
                 self._render_if_changed(startup_ip)
+                self._display_deferred = False
             except Exception as error:
                 self._set_fault(error, "display")
         self._poll_motion(now_ms)
