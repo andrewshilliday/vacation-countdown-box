@@ -53,6 +53,7 @@ def service():
     value.time_provider = None
     value.time_store = None
     value.display = None
+    value.restart_requested = False
     value.last_action = None
     return value
 
@@ -71,3 +72,13 @@ def test_display_action_requests_refresh():
 
     assert status == 200
     assert value.application.actions == ["refresh_display"]
+
+
+def test_restart_endpoint_queues_reboot_response():
+    value = service()
+
+    status, _, body = value._handle("POST", "/api/restart", {})
+
+    assert status == 202
+    assert json.loads(body)["restarting"] is True
+    assert value.restart_requested is True

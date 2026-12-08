@@ -32,6 +32,7 @@ class DeviceHttpService:
         self.root = root
         self.maintenance = maintenance_store.load()["calibration"]
         self.last_action = None
+        self.restart_requested = False
         self.server = socket.socket()
         self.server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         self.server.bind(("0.0.0.0", 80))
@@ -161,6 +162,9 @@ class DeviceHttpService:
         if method == "DELETE" and path == "/api/vacation":
             return self._json(200, self.application.clear_vacation())
         if method == "POST":
+            if path == "/api/restart":
+                self.restart_requested = True
+                return self._json(202, {"ok": True, "restarting": True})
             if path == "/api/update":
                 return self._json(200, install_package(payload))
             if path.startswith("/api/actions/"):
@@ -284,4 +288,11 @@ class DeviceHttpService:
         except OSError:
             return
         self._serve(client)
+        if self.restart_requested:
+            self.restart_requested = False
+            try:
+                import machine
+                machine.reset()
+            except Exception:
+                pass
 
