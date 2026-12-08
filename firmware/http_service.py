@@ -42,6 +42,9 @@ class DeviceHttpService:
     def set_display(self, display):
         self.display = display
 
+    def request_restart(self):
+        self.restart_requested = True
+
     def _json(self, status, value):
         return status, "application/json", json.dumps(value).encode("utf-8")
 

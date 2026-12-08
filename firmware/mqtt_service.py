@@ -39,6 +39,7 @@ class MqttService:
         self._connected = False
         self._next_connect_ms = 0
         self._connect_job = None
+        self.restart_callback = None
         self._subscribed_to_changes = hasattr(self.application, "subscribe")
         if self._subscribed_to_changes:
             self.application.subscribe(self._on_application_change)
@@ -68,6 +69,9 @@ class MqttService:
         if self._connected:
             self.publish_availability("offline")
         self._connected = False
+
+    def set_restart_callback(self, callback):
+        self.restart_callback = callback
 
     def poll(self, now_ms=None):
         """Service pending inbound MQTT data without blocking other adapters."""
@@ -145,13 +149,20 @@ class MqttService:
         try:
             if isinstance(payload, bytes):
                 payload = payload.decode("utf-8")
-            command = json.loads(payload)
             if topic == VACATION_COMMAND_TOPIC:
+                command = json.loads(payload)
                 command = {"type": "set_vacation", "vacation": command}
             elif topic == SETTINGS_COMMAND_TOPIC:
+                command = json.loads(payload)
                 command = {"type": "set_settings", "settings": command}
             elif topic.startswith(ACTION_COMMAND_PREFIX):
-                command = {"type": "action", "action": topic[len(ACTION_COMMAND_PREFIX):]}
+                action = topic[len(ACTION_COMMAND_PREFIX):]
+                if action == "restart":
+                    if self.restart_callback is None:
+                        raise ValueError("restart is unavailable")
+                    self.restart_callback()
+                    return {"result": {"ok": True, "topic": topic}, "state": self.controller.snapshot()}
+                command = {"type": "action", "action": action}
             else:
                 raise ValueError("unsupported topic")
             snapshot = self.application.apply_command(command)
@@ -207,6 +218,20 @@ class MqttService:
                 "command_topic": ACTION_COMMAND_PREFIX + "refresh_display",
                 "payload_press": "{}",
                 "icon": "mdi:refresh",
+            },
+            "home": {
+                "component": "button",
+                "name": "Home all drums",
+                "command_topic": ACTION_COMMAND_PREFIX + "home_all",
+                "payload_press": "{}",
+                "icon": "mdi:home-circle",
+            },
+            "restart": {
+                "component": "button",
+                "name": "Restart device",
+                "command_topic": ACTION_COMMAND_PREFIX + "restart",
+                "payload_press": "{}",
+                "icon": "mdi:restart",
             },
         }
         for object_id, entity in entities.items():

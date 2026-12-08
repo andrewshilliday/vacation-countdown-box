@@ -55,7 +55,7 @@ class ApplicationController:
         if action not in SUPPORTED_ACTIONS:
             raise ValueError("unsupported action")
         self._display_refresh_pending = True
-        if action == "home_and_refresh":
+        if action in ("home_and_refresh", "home_all"):
             self._motion_pending = True
         return self.snapshot()
 

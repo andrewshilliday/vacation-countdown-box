@@ -9,7 +9,7 @@ ACTION_COMMAND_PREFIX = TOPIC_PREFIX + "/command/action/"
 RESULT_TOPIC = TOPIC_PREFIX + "/result"
 DISCOVERY_PREFIX = "homeassistant"
 
-SUPPORTED_ACTIONS = ("refresh_display", "home_and_refresh")
+SUPPORTED_ACTIONS = ("refresh_display", "home_and_refresh", "home_all")
 
 
 def state_snapshot(vacation, settings, lifecycle_state, target, fault=None):

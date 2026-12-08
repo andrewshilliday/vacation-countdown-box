@@ -91,6 +91,15 @@ def test_action_topic_uses_same_controller_command_path():
     assert service.controller.snapshot()["motion_pending"]
 
 
+def test_action_topic_accepts_empty_button_payload():
+    transport = FakeTransport()
+    service = MqttService(ApplicationController(now()), transport)
+
+    result = service.handle_message(ACTION_COMMAND_PREFIX + "refresh_display", b"")
+
+    assert result["result"]["ok"]
+
+
 def test_coordinator_persists_mqtt_configuration_and_publishes_clock_changes(tmp_path):
     transport = FakeTransport()
     controller = ApplicationController(now())
