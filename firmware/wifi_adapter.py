@@ -33,6 +33,9 @@ class MicroPythonWifiAdapter:
     def ifconfig(self):
         return self.station.ifconfig()
 
+    def rssi(self):
+        return self.station.status("rssi")
+
     def start_ap(self, ssid="vacation-countdown-setup"):
         self.station.active(False)
         self.ap.active(True)

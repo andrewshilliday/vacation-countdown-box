@@ -13,6 +13,9 @@ from firmware.crowpanel_epaper import CrowPanelEpaper
 from firmware.epaper import EinkRenderer
 from firmware.mcp23017 import MCP23017
 from firmware.mcp23017_motion import MCP23017Motion
+from firmware.mqtt_service import MqttService
+from firmware.mqtt_transport import UmqttTransport
+from firmware.mqtt_config import MqttConfigStore
 from firmware.ny_time import NewYorkClock
 from firmware.http_service import DeviceHttpService
 from firmware.runtime import FirmwareRuntime
@@ -25,6 +28,7 @@ from firmware.wifi_service import WifiCredentialsStore, WifiService
 CONFIG_PATH = "/config.json"
 MAINTENANCE_PATH = "/maintenance.json"
 WIFI_PATH = "/wifi.json"
+MQTT_PATH = "/mqtt.json"
 ARTWORK_PATH = "/artwork.pbm"
 ARTWORK_DIR = "/artwork"
 BITMAP_DIR = "/bitmap"
@@ -59,6 +63,33 @@ def _create_runtime():
     maintenance_store = MaintenanceStore(MAINTENANCE_PATH)
     maintenance = maintenance_store.load()["calibration"]
     motion = MCP23017Motion(expander, maintenance, enabled=MOTION_ENABLED)
+    mqtt = None
+    mqtt_config = MqttConfigStore(MQTT_PATH).load()
+    if mqtt_config is not None:
+        try:
+            transport = UmqttTransport(
+                client_id=stored["settings"]["hostname"],
+                server=mqtt_config["server"],
+                port=mqtt_config["port"],
+                user=mqtt_config["username"],
+                password=mqtt_config["password"],
+            )
+            mqtt = MqttService(
+                controller,
+                transport,
+                application=application,
+                diagnostics=lambda: {
+                    "network": wifi_service.status(),
+                    "time": clock.status(),
+                    "motion": {"operation_state": motion.operation_state, "available": motion.available},
+                },
+            )
+            transport.set_message_handler(lambda topic, payload: mqtt.handle_message(topic, payload))
+            transport.connect()
+            mqtt.start()
+        except Exception as error:
+            print("MQTT unavailable: " + str(error))
+            mqtt = None
     artwork_store = ArtworkStore(ARTWORK_PATH, ARTWORK_DIR)
     http = DeviceHttpService(
         application,
@@ -92,6 +123,7 @@ def _create_runtime():
         time_service,
         network=wifi_service,
         http=http,
+        mqtt=mqtt,
         display=renderer,
         motion=motion,
         application=application,

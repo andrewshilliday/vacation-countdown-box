@@ -176,11 +176,17 @@ class WifiService:
 
     def status(self):
         ip = None
+        rssi = None
         if self.adapter.isconnected() and hasattr(self.adapter, "ifconfig"):
             try:
                 ip = self.adapter.ifconfig()[0]
             except Exception:
                 ip = None
+        if self.adapter.isconnected() and hasattr(self.adapter, "rssi"):
+            try:
+                rssi = self.adapter.rssi()
+            except Exception:
+                rssi = None
         return {
             "state": self.state,
             "configured": self.credentials is not None,
@@ -191,4 +197,5 @@ class WifiService:
             "recovery_url": RECOVERY_AP_URL if self.recovery_ap else None,
             "ip": ip,
             "hostname": getattr(self.adapter, "hostname", None),
+            "rssi": rssi,
         }

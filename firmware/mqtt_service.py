@@ -29,10 +29,11 @@ class MqttService:
     :meth:`handle_message` directly.
     """
 
-    def __init__(self, controller, transport, application=None):
+    def __init__(self, controller, transport, application=None, diagnostics=None):
         self.controller = controller
         self.transport = transport
         self.application = application or controller
+        self.diagnostics = diagnostics
         self._subscribed_to_changes = hasattr(self.application, "subscribe")
         if self._subscribed_to_changes:
             self.application.subscribe(self._on_application_change)
@@ -64,9 +65,12 @@ class MqttService:
         self.transport.publish(AVAILABILITY_TOPIC, status, retain=True)
 
     def publish_state(self, snapshot=None):
+        snapshot = dict(snapshot if snapshot is not None else self.controller.snapshot())
+        if self.diagnostics is not None:
+            snapshot["device"] = self.diagnostics()
         self.transport.publish(
             STATE_TOPIC,
-            json.dumps(snapshot if snapshot is not None else self.controller.snapshot()),
+            json.dumps(snapshot),
             retain=True,
         )
 
@@ -132,6 +136,13 @@ class MqttService:
                 "state_path": "vacation.destination",
                 "icon": "mdi:map-marker",
             },
+            "departure_date": {"component": "sensor", "name": "Departure date", "state_path": "vacation.departure_date", "icon": "mdi:calendar"},
+            "departure_time": {"component": "sensor", "name": "Departure time", "state_path": "vacation.departure_time", "icon": "mdi:clock-outline"},
+            "wifi_rssi": {"component": "sensor", "name": "Wi-Fi signal", "state_path": "device.network.rssi", "icon": "mdi:wifi", "unit": "dBm"},
+            "ip_address": {"component": "sensor", "name": "IP address", "state_path": "device.network.ip", "icon": "mdi:ip"},
+            "time_valid": {"component": "binary_sensor", "name": "Time synchronized", "state_path": "device.time.valid", "icon": "mdi:clock-check"},
+            "motion_state": {"component": "sensor", "name": "Motion state", "state_path": "device.motion.operation_state", "icon": "mdi:rotate-3d"},
+            "fault": {"component": "sensor", "name": "Device fault", "state_path": "fault", "icon": "mdi:alert-circle"},
             "refresh": {
                 "component": "button",
                 "name": "Refresh display",
