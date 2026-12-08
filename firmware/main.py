@@ -85,7 +85,6 @@ def _create_runtime():
                 },
             )
             transport.set_message_handler(lambda topic, payload: mqtt.handle_message(topic, payload))
-            transport.connect()
             mqtt.start()
         except Exception as error:
             print("MQTT unavailable: " + str(error))

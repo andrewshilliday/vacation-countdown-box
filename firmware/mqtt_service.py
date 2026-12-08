@@ -35,6 +35,9 @@ class MqttService:
         self.application = application or controller
         self.diagnostics = diagnostics
         self.last_error = None
+        self._started = False
+        self._connected = False
+        self._next_connect_ms = 0
         self._subscribed_to_changes = hasattr(self.application, "subscribe")
         if self._subscribed_to_changes:
             self.application.subscribe(self._on_application_change)
@@ -43,6 +46,12 @@ class MqttService:
         self.publish_state(snapshot)
 
     def start(self):
+        if hasattr(self.transport, "connect"):
+            self._started = True
+            return
+        self._subscribe_and_publish()
+
+    def _subscribe_and_publish(self):
         for topic in (
             VACATION_COMMAND_TOPIC,
             SETTINGS_COMMAND_TOPIC,
@@ -52,12 +61,29 @@ class MqttService:
         self.publish_availability("online")
         self.publish_discovery()
         self.publish_state()
+        self._connected = True
 
     def stop(self):
-        self.publish_availability("offline")
+        if self._connected:
+            self.publish_availability("offline")
+        self._connected = False
 
     def poll(self, now_ms=None):
         """Service pending inbound MQTT data without blocking other adapters."""
+        if not self._started:
+            return None
+        now_ms = 0 if now_ms is None else now_ms
+        if not self._connected:
+            if now_ms < self._next_connect_ms:
+                return None
+            try:
+                self.transport.connect()
+                self._subscribe_and_publish()
+            except Exception as error:
+                self.last_error = str(error)
+                self._next_connect_ms = now_ms + 30000
+                print("MQTT connect error: " + self.last_error)
+            return None
         if hasattr(self.transport, "poll"):
             try:
                 self.last_error = None
@@ -65,6 +91,8 @@ class MqttService:
             except Exception as error:
                 self.last_error = str(error)
                 print("MQTT poll error: " + self.last_error)
+                self._connected = False
+                self._next_connect_ms = now_ms + 30000
                 return None
         return None
 
