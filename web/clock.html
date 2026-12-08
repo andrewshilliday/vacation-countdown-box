@@ -9,38 +9,65 @@
     @font-face{font-family:'Barlow Condensed';src:url('/assets/fonts/BarlowCondensed-Bold.ttf') format('truetype');font-weight:700;font-display:swap}
     @font-face{font-family:'IBM Plex Mono';src:url('/assets/fonts/IBMPlexMono-Regular.ttf') format('truetype');font-weight:400;font-display:swap}
     @font-face{font-family:'IBM Plex Mono';src:url('/assets/fonts/IBMPlexMono-Bold.ttf') format('truetype');font-weight:700;font-display:swap}
-    :root{color-scheme:dark;background:#171717;color:#eee;font-family:system-ui,sans-serif}
-    body{margin:0;min-height:100vh;display:grid;place-items:center;padding:2rem;box-sizing:border-box}
-    main{width:min(1120px,100%)}
-    .topbar{display:flex;justify-content:space-between;align-items:center;margin:0 0 1rem;color:#aaa;font-size:.85rem;gap:1rem;flex-wrap:wrap}
-    .topbar .nav-links{display:flex;gap:.75rem;flex-wrap:wrap}.topbar a{color:#ddd}.topbar a[aria-current="page"]{font-weight:700}
-    .case{background:linear-gradient(145deg,#4c4a45,#22211f 45%,#111);border:14px solid #292825;border-radius:22px;padding:22px;box-shadow:0 20px 55px #000b, inset 0 0 0 2px #67645c}
-    .epaper{display:block;width:100%;height:auto;aspect-ratio:792/272;background:#fff}
-    .drum-deck{margin:18px auto 0;max-width:690px;display:grid;grid-template-columns:repeat(3,1fr);gap:clamp(10px,3vw,28px);padding:14px 9%;background:#171614;border:4px solid #080808;border-radius:12px;box-shadow:0 5px 0 #514d42,inset 0 2px 10px #000}
-    .drum-label{text-align:center;color:#9d9a91;font:clamp(.55rem,1.2vw,.8rem) 'IBM Plex Mono',monospace;letter-spacing:.12em;margin-bottom:5px}.drum-window{background:#050505;border:5px solid #817b6e;border-radius:7px;padding:4px;box-shadow:inset 0 0 12px #000;overflow:hidden}.drum{height:clamp(52px,9vw,90px);display:grid;place-items:center;background:linear-gradient(#292929,#111 48%,#292929);color:#f5f1e7;font:700 clamp(2.4rem,7vw,5rem) 'IBM Plex Mono',monospace;text-shadow:0 2px 0 #000}.drum.pictograph{font-family:system-ui,sans-serif;font-size:clamp(2.2rem,6vw,4.2rem)}.blank{color:#555}.caption{text-align:center;color:#aaa;font-size:.8rem;margin:1rem 0 0}
-    @media(max-width:600px){body{padding:1rem}.case{border-width:8px;padding:10px}.drum-deck{padding:10px 6%}.details{gap:1%}.detail-value{font-size:.62rem}}
+    :root{color-scheme:light;background:#fff;color:#242424;font-family:system-ui,sans-serif}
+    body{margin:0;min-height:100vh;display:grid;place-items:center;padding:1.5rem;box-sizing:border-box;background:#fff}
+    main{width:min(900px,100%)}
+    .topbar{display:flex;justify-content:space-between;align-items:center;margin:0 0 1rem;color:#555;font-size:.85rem;gap:1rem;flex-wrap:wrap}
+    .topbar .nav-links{display:flex;gap:.75rem;flex-wrap:wrap}.topbar a{color:#333}.topbar a[aria-current="page"]{font-weight:700}
+    .device{position:relative;max-width:780px;margin:0 auto;padding:14px 24px 34px;background:linear-gradient(145deg,#404244 0%,#111214 42%,#050506 72%,#333537 100%);border:3px solid #171819;border-radius:35px;box-shadow:0 22px 45px #0004,inset 0 0 0 2px #858786;overflow:visible}
+    .device::after{content:"";position:absolute;inset:10px;border:2px solid #a7a8a5;border-radius:25px;opacity:.8;pointer-events:none}
+    .device-header{position:relative;z-index:1;display:grid;grid-template-columns:58px 2px minmax(0,1fr) 2px 128px;align-items:center;gap:14px;min-height:82px;padding:10px 10px 12px;color:#e7e6df}
+    .travel-icon{width:54px;height:54px;display:grid;place-items:center;background:#c4c5a7;color:#121313;border-radius:5px;font-size:2rem;line-height:1;transform:rotate(-8deg)}
+    .header-divider{width:2px;height:58px;background:#d6d7cf;box-shadow:0 0 0 1px #111}
+    .brand{font:700 clamp(1.5rem,4vw,3rem)/1 'Barlow Condensed',sans-serif;letter-spacing:.05em;white-space:nowrap}
+    .status{text-align:center;font-family:'Barlow Condensed',sans-serif;line-height:1}.status-label{display:block;font-size:clamp(.9rem,2vw,1.45rem);letter-spacing:.08em}.status-value{display:block;margin-top:.45rem;font-size:clamp(1.05rem,2.5vw,1.8rem);letter-spacing:.08em}
+    .header-rule{position:relative;z-index:1;height:4px;margin:0 10px;background:#d0d1c5;border-radius:5px;box-shadow:0 1px 0 #111}
+    .mechanical{position:relative;z-index:1;padding:24px 7% 10px}
+    .drum-deck{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(1rem,6vw,4rem);margin:0}
+    .drum-label{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+    .drum-window{aspect-ratio:.72;background:#f8f8f5;border:1px solid #171819;box-shadow:0 2px 5px #0008,inset 0 0 0 1px #d0d0ca;overflow:hidden}
+    .drum{height:100%;display:grid;place-items:center;background:#f8f8f5;color:#151616;font:700 clamp(2.5rem,7vw,5rem) 'IBM Plex Mono',monospace;text-shadow:none}.drum.pictograph{font-family:system-ui,sans-serif;font-size:clamp(2.2rem,6vw,4.2rem)}.blank{color:transparent}
+    .days-label{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:clamp(.7rem,4vw,2.5rem);margin:18px 0 8px;color:#d7d7d0;font:700 clamp(1.1rem,3vw,2rem)/1 'Barlow Condensed',sans-serif;letter-spacing:.1em;text-align:center;white-space:nowrap}.days-label::before,.days-label::after{content:"";height:4px;background:#c9cabd;border-radius:4px;box-shadow:0 1px 0 #111}
+    .epaper-frame{position:relative;z-index:1;width:78%;margin:8px auto 0;padding:26px 28px 30px;background:#050505;box-shadow:0 8px 0 #111,0 14px 22px #0008}.epaper{display:block;width:100%;height:auto;aspect-ratio:792/272;background:#fff}
+    .feet{display:flex;justify-content:space-between;width:min(760px,90%);margin:0 auto;padding:0 9%}.foot{width:82px;height:56px;background:linear-gradient(135deg,#111,#444);clip-path:polygon(28% 0,72% 0,100% 100%,0 100%);filter:drop-shadow(0 4px 1px #0005)}
+    .caption{text-align:center;color:#555;font-size:.8rem;margin:1.25rem 0 0}
+    @media(max-width:600px){body{padding:1rem .65rem}.device{padding:10px 12px 24px;border-radius:26px}.device-header{grid-template-columns:42px 1px minmax(0,1fr) 1px 76px;gap:7px;min-height:64px;padding:7px 5px 9px}.travel-icon{width:40px;height:40px;font-size:1.4rem}.header-divider{height:45px}.status-label{font-size:.75rem}.status-value{font-size:.9rem;margin-top:.25rem}.header-rule{height:3px;margin:0 5px}.mechanical{padding:18px 2% 6px}.drum-deck{gap:8px}.days-label{gap:8px;margin:12px 0 5px;font-size:.9rem;letter-spacing:.05em}.days-label::before,.days-label::after{height:3px}.epaper-frame{width:94%;padding:12px 13px 15px}.feet{width:80%;padding:0 8%}.foot{width:48px;height:35px}}
   </style>
 </head>
 <body>
   <main>
     <nav class="topbar" aria-label="Primary navigation"><span>Vacation Countdown · front-face simulator</span><span class="nav-links"><a href="/">Configuration</a><a href="/clock" aria-current="page">Clock face</a><a href="/settings">Settings</a></span></nav>
-    <section class="case" aria-label="Simulated countdown clock">
-      <img class="epaper" id="epaper" src="/api/epaper.png" alt="E Ink display preview">
-      <div class="drum-deck">
-        <div><div class="drum-label">HUNDREDS</div><div class="drum-window"><div class="drum" id="drum-0"></div></div></div>
-        <div><div class="drum-label">TENS</div><div class="drum-window"><div class="drum" id="drum-1"></div></div></div>
-        <div><div class="drum-label">DAYS</div><div class="drum-window"><div class="drum" id="drum-2"></div></div></div>
-      </div>
+    <section class="device" aria-label="Simulated vacation countdown device">
+      <header class="device-header">
+        <div class="travel-icon" aria-hidden="true">✈</div>
+        <div class="header-divider" aria-hidden="true"></div>
+        <div class="brand">VACATION COUNTDOWN</div>
+        <div class="header-divider" aria-hidden="true"></div>
+        <div class="status"><span class="status-label">STATUS</span><strong class="status-value" id="device-status">ON TIME</strong></div>
+      </header>
+      <div class="header-rule" aria-hidden="true"></div>
+      <section class="mechanical" aria-label="Mechanical countdown drums">
+        <div class="drum-deck">
+          <div><div class="drum-label">HUNDREDS</div><div class="drum-window"><div class="drum" id="drum-0"></div></div></div>
+          <div><div class="drum-label">TENS</div><div class="drum-window"><div class="drum" id="drum-1"></div></div></div>
+          <div><div class="drum-label">DAYS</div><div class="drum-window"><div class="drum" id="drum-2"></div></div></div>
+        </div>
+        <div class="days-label"><span>DAYS UNTIL DEPARTURE</span></div>
+      </section>
+      <div class="epaper-frame"><img class="epaper" id="epaper" src="/api/epaper.png" alt="E Ink display preview"></div>
     </section>
+    <div class="feet" aria-hidden="true"><div class="foot"></div><div class="foot"></div></div>
     <p class="caption" id="caption">Loading simulator state…</p>
   </main>
   <script>
     const byId=id=>document.getElementById(id);
     const text=(id,value)=>{byId(id).textContent=value||'';};
     const drumLabel=value=>value==='blank'?'':value==='pictograph'?'🌴':value;
+    const deviceStatus=value=>({unplanned:'READY TO PLAN',completed:'READY TO PLAN',scheduled:'ON TIME',active:'ON VACATION'}[value]||String(value||'').replace(/_/g,' ').toUpperCase());
     function render(d){
       const recovery=new URLSearchParams(location.search).has('recovery');
       byId('epaper').src=`/api/epaper.png?${Date.now()}`;
+      text('device-status',deviceStatus(d.state));
       d.target.forEach((value,i)=>{const el=byId('drum-'+i); el.textContent=drumLabel(value); el.classList.toggle('blank',value==='blank'); el.classList.toggle('pictograph',value==='pictograph');});
       text('caption',recovery?'Wi-Fi recovery display preview':`${d.state} · target ${d.target.map(drumLabel).join('')} · ${d.motion_pending?'movement pending':'position settled'}`);
     }
