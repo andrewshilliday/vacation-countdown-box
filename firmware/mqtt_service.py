@@ -13,6 +13,7 @@ from firmware.mqtt_contract import (
     ACTION_COMMAND_PREFIX,
     AVAILABILITY_TOPIC,
     DISCOVERY_PREFIX,
+    HA_STATUS_TOPIC,
     RESULT_TOPIC,
     SETTINGS_COMMAND_TOPIC,
     STATE_TOPIC,
@@ -60,6 +61,7 @@ class MqttService:
             VACATION_COMMAND_TOPIC,
             SETTINGS_COMMAND_TOPIC,
             ACTION_COMMAND_PREFIX + "+",
+            HA_STATUS_TOPIC,
         ):
             self.transport.subscribe(topic)
         self.publish_availability("online")
@@ -183,6 +185,11 @@ class MqttService:
                     self.restart_callback()
                     return {"result": {"ok": True, "topic": topic}, "state": self.controller.snapshot()}
                 command = {"type": "action", "action": action}
+            elif topic == HA_STATUS_TOPIC:
+                if payload == "online":
+                    self.publish_discovery()
+                    self.publish_state()
+                return {"result": {"ok": True, "topic": topic}, "state": self.controller.snapshot()}
             else:
                 raise ValueError("unsupported topic")
             snapshot = self.application.apply_command(command)

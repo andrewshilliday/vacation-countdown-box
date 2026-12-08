@@ -8,6 +8,7 @@ SETTINGS_COMMAND_TOPIC = TOPIC_PREFIX + "/command/settings"
 ACTION_COMMAND_PREFIX = TOPIC_PREFIX + "/command/action/"
 RESULT_TOPIC = TOPIC_PREFIX + "/result"
 DISCOVERY_PREFIX = "homeassistant"
+HA_STATUS_TOPIC = "homeassistant/status"
 
 SUPPORTED_ACTIONS = ("refresh_display", "home_and_refresh", "home_all")
 

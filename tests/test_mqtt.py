@@ -8,6 +8,7 @@ from firmware.mqtt_contract import (
     SETTINGS_COMMAND_TOPIC,
     STATE_TOPIC,
     VACATION_COMMAND_TOPIC,
+    HA_STATUS_TOPIC,
 )
 from firmware.mqtt_service import MqttService
 from firmware.storage import ConfigurationStore
@@ -52,6 +53,7 @@ def test_start_publishes_availability_state_and_home_assistant_discovery():
         VACATION_COMMAND_TOPIC,
         SETTINGS_COMMAND_TOPIC,
         ACTION_COMMAND_PREFIX + "+",
+        HA_STATUS_TOPIC,
     ]
     assert (AVAILABILITY_TOPIC, "online", True) in transport.published
     assert any(topic.startswith("homeassistant/") for topic, _, _ in transport.published)
@@ -107,6 +109,16 @@ def test_action_topic_accepts_bytes_topic_from_umqtt():
     result = service.handle_message((ACTION_COMMAND_PREFIX + "home_all").encode(), b"{}")
 
     assert result["result"]["ok"]
+
+
+def test_home_assistant_birth_republishes_discovery():
+    transport = FakeTransport()
+    service = MqttService(ApplicationController(now()), transport)
+
+    result = service.handle_message(HA_STATUS_TOPIC.encode(), b"online")
+
+    assert result["result"]["ok"]
+    assert any(topic.startswith("homeassistant/") for topic, _, _ in transport.published)
 
 
 def test_coordinator_persists_mqtt_configuration_and_publishes_clock_changes(tmp_path):
