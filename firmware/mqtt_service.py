@@ -76,6 +76,13 @@ class MqttService:
     def set_restart_callback(self, callback):
         self.restart_callback = callback
 
+    def status(self):
+        return {
+            "started": self._started,
+            "connected": self._connected,
+            "error": self.last_error,
+        }
+
     def poll(self, now_ms=None):
         """Service pending inbound MQTT data without blocking other adapters."""
         if not self._started:

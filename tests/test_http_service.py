@@ -54,6 +54,7 @@ def service():
     value.time_store = None
     value.display = None
     value.restart_requested = False
+    value.mqtt = None
     value.last_action = None
     return value
 

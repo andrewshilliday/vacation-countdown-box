@@ -118,6 +118,7 @@ def _create_runtime():
         "/recovery",
     )
     http.set_display(renderer)
+    http.mqtt = mqtt
     if mqtt is not None:
         mqtt.set_restart_callback(http.request_restart)
     return FirmwareRuntime(

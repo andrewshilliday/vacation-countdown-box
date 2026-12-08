@@ -28,6 +28,7 @@ class DeviceHttpService:
         self.artwork_store = artwork_store
         self.time_provider = time_provider
         self.time_store = time_store
+        self.mqtt = None
         self.display = None
         self.root = root
         self.maintenance = maintenance_store.load()["calibration"]
@@ -72,6 +73,8 @@ class DeviceHttpService:
             "maintenance_active": self.motion.maintenance_active,
             "available": getattr(self.motion, "available", False),
         }
+        if self.mqtt is not None and hasattr(self.mqtt, "status"):
+            state["mqtt"] = self.mqtt.status()
         return state
 
     def _maintenance_state(self):
