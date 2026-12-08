@@ -212,6 +212,20 @@ def test_runtime_only_shows_ip_during_initial_boot_window():
     assert "device_ip" not in display.models[-1]["content"]
 
 
+def test_runtime_uses_fast_loop_for_motion_and_longer_idle_sleep():
+    clock = lambda: {"date": "2027-06-17", "time": "16:29"}
+    value = FirmwareRuntime(ApplicationController(clock(), vacation()), TimeService(clock))
+    assert value._loop_interval(1) == value.IDLE_LOOP_INTERVAL_MS
+
+    motion = FakeMotion()
+    value = FirmwareRuntime(ApplicationController(clock(), vacation()), TimeService(clock), motion=motion)
+    value.step(100)
+    assert value._loop_interval(1) == 1
+    motion.done = True
+    value.step(101)
+    assert value._loop_interval(1) == value.IDLE_LOOP_INTERVAL_MS
+
+
 def test_runtime_renders_wifi_setup_instructions_when_recovery_ap_is_active():
     clock = lambda: {"date": "2027-06-17", "time": "16:29"}
     service = TimeService(clock, is_valid=lambda: False)

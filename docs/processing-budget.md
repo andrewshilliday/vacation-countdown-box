@@ -10,8 +10,9 @@ are peak heap use and blocking I/O, not countdown arithmetic.
 - Bitmap fonts are pre-generated; TTF files are not loaded on the device.
 - E Ink refreshes occur only when visible content changes or a manual refresh
   is requested.
-- The runtime loop is 1 ms nominal. Motor stepping is scheduled from elapsed
-  time with a 5 ms default step interval; it is not tied to one step per loop.
+- The runtime loop sleeps at 1 ms while motion is active and 50 ms while idle.
+  Motor stepping is scheduled from elapsed time with a 5 ms default step
+  interval; it is not tied to one step per loop.
 - Wi-Fi, HTTP and MQTT housekeeping is independently throttled to about
   100 ms; handlers must remain bounded so they do not materially delay motor
   polling.

@@ -42,12 +42,13 @@ class FirmwareRuntime:
     Adapters are intentionally duck-typed.  Optional adapters may implement
     ``poll(now_ms)``, while display and motion adapters implement ``render``
     and ``start``/``poll`` respectively.  Motion must never expose a blocking
-    multi-step operation to this loop. The default 5 ms loop cadence keeps
-    motion polling responsive; Wi-Fi and MQTT housekeeping is independently
-    throttled by ``service_interval_ms``.
+    multi-step operation to this loop. The active loop cadence keeps motion
+    polling responsive; idle iterations sleep longer while Wi-Fi, HTTP and
+    MQTT housekeeping remains independently throttled by ``service_interval_ms``.
     """
 
     BOOT_IP_DISPLAY_MS = 15 * 1000
+    IDLE_LOOP_INTERVAL_MS = 50
 
     def __init__(
         self,
@@ -160,6 +161,9 @@ class FirmwareRuntime:
         return self._motion_active or bool(
             self.motion is not None and getattr(self.motion, "maintenance_active", False)
         )
+
+    def _loop_interval(self, active_interval_ms):
+        return active_interval_ms if self._motion_busy() else self.IDLE_LOOP_INTERVAL_MS
 
     def _render_if_changed(self, startup_ip=None):
         if self.display is None:
@@ -288,7 +292,7 @@ class FirmwareRuntime:
             except Exception as error:
                 self._set_fault(error)
                 _sleep_ms(1000)
-            _sleep_ms(interval_ms)
+            _sleep_ms(self._loop_interval(interval_ms))
 
 
 def build_runtime(now, vacation=None, settings=None, time_service=None, **adapters):
