@@ -10,6 +10,11 @@ try:
 except ImportError:  # pragma: no cover - desktop test fallback
     import time as _time
 
+try:
+    import sys as _sys
+except ImportError:  # pragma: no cover
+    _sys = None
+
 from firmware.app import ApplicationController
 from firmware.display import compose_recovery_display, visible_display_model
 from firmware.time_service import TimeUnavailable
@@ -99,6 +104,8 @@ class FirmwareRuntime:
         self.last_error = str(error)
         self.controller.record_fault(self.last_error)
         print("FAULT: " + self.last_error)
+        if _sys is not None and hasattr(_sys, "print_exception"):
+            _sys.print_exception(error)
 
     def _poll_motion(self, now_ms, allow_start=True):
         """Advance an active move and optionally start a pending move.
