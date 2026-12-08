@@ -242,10 +242,10 @@ class EinkRenderer:
         framebuffer.rect(0, 0, model["width"], 44, True)
         self._text(framebuffer, self.primary_font, content["branding"], 66, 30, False, 504, "branding")
         self._text(framebuffer, self.data_font, "TIME TO PLAN", 570, 29, False, 202, "status")
-        self._text(framebuffer, self.primary_font, "READY FOR YOUR", 24, 100, True, 500, "destination")
-        self._text(framebuffer, self.primary_font, "NEXT ADVENTURE", 24, 158, True, 500, "destination")
-        self._text(framebuffer, self.data_font, "PLAN YOUR NEXT TRIP AT", 24, 202, True, 450, "label")
-        self._text(framebuffer, self.data_font, content["setup_url"], 24, 235, True, 500, "value")
+        self._text(framebuffer, self.primary_font, "READY FOR YOUR", 24, 115, True, 500, "destination")
+        self._text(framebuffer, self.primary_font, "NEXT ADVENTURE", 24, 175, True, 500, "destination")
+        self._text(framebuffer, self.data_font, "PLAN YOUR NEXT TRIP AT", 24, 210, True, 450, "label")
+        self._text(framebuffer, self.data_font, content["setup_url"], 24, 242, True, 500, "value")
         artwork = content.get("artwork")
         artwork_data = self.artwork_store.load_for(artwork) if artwork and self.artwork_store else None
         if artwork_data:

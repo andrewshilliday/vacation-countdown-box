@@ -1,9 +1,5 @@
 [
   {
-    "id": "tropical",
-    "label": "Tropical beach"
-  },
-  {
     "id": "camping",
     "label": "Camping"
   },
@@ -22,6 +18,10 @@
   {
     "id": "tokyo",
     "label": "Tokyo"
+  },
+  {
+    "id": "tropical",
+    "label": "Tropical beach"
   },
   {
     "id": "roadtrip",

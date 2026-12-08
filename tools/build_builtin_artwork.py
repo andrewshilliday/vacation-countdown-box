@@ -1,4 +1,4 @@
-"""Convert the generated artwork atlas into bundled 1-bit PBM assets."""
+"""Convert bundled artwork sources into 1-bit PBM assets."""
 
 from pathlib import Path
 
@@ -8,7 +8,6 @@ from firmware.artwork import ARTWORK_HEIGHT, ARTWORK_WIDTH
 
 
 TILES = (
-    ("tropical", "Tropical beach", 0, 0),
     ("camping", "Camping", 0, 1),
     ("paris", "Paris", 0, 2),
     ("rome", "Rome", 1, 0),
@@ -17,6 +16,7 @@ TILES = (
 )
 
 SINGLE_ARTWORKS = (
+    ("tropical", "Tropical beach", "tropical-source.png"),
     ("roadtrip", "Road trip", "roadtrip-source.png"),
     ("malmo", "Malmö, Sweden", "malmo-source.png"),
     ("nyc", "New York City", "nyc-source.png"),
