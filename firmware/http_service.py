@@ -15,9 +15,11 @@ except ImportError:  # pragma: no cover
 from firmware.artwork import BUILTIN_ARTWORKS, ArtworkError
 from firmware.motion import seed_character_positions
 from firmware.config import parse_manual_target
+from firmware.update_package import install_package
 
 
 class DeviceHttpService:
+    MAX_REQUEST_BYTES = 512 * 1024
     def __init__(self, application, wifi_service, maintenance_store, motion, artwork_store=None, root="/web", time_provider=None, time_store=None):
         self.application = application
         self.wifi_service = wifi_service
@@ -139,6 +141,12 @@ class DeviceHttpService:
                     status["error"] = str(error)
                 status["current"] = current
                 return self._json(200, status)
+            if path == "/api/diagnostics/log":
+                try:
+                    with open("/runtime.log", "rb") as handle:
+                        return 200, "text/plain; charset=utf-8", handle.read()
+                except OSError:
+                    return 200, "text/plain; charset=utf-8", b""
             if path == "/api/maintenance":
                 return self._json(200, self._maintenance_state())
             if path == "/api/display":
@@ -153,6 +161,8 @@ class DeviceHttpService:
         if method == "DELETE" and path == "/api/vacation":
             return self._json(200, self.application.clear_vacation())
         if method == "POST":
+            if path == "/api/update":
+                return self._json(200, install_package(payload))
             if path.startswith("/api/actions/"):
                 return self._json(200, self.application.request_action(path.rsplit("/", 1)[1]))
             parts = path.strip("/").split("/")
@@ -236,7 +246,7 @@ class DeviceHttpService:
         header_end = -1
         content_length = 0
         try:
-            while len(data) < 65536:
+            while len(data) < self.MAX_REQUEST_BYTES:
                 try:
                     chunk = client.recv(2048)
                 except OSError:

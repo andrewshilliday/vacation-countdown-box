@@ -18,6 +18,7 @@ except ImportError:  # pragma: no cover
 from firmware.app import ApplicationController
 from firmware.display import compose_recovery_display, visible_display_model
 from firmware.time_service import TimeUnavailable
+from firmware.runtime_log import write as log
 
 
 def _ticks_ms():
@@ -104,6 +105,7 @@ class FirmwareRuntime:
         self.last_error = source + ": " + str(error)
         self.controller.record_fault(self.last_error)
         print("FAULT: " + self.last_error)
+        log("FAULT: " + self.last_error)
         if _sys is not None and hasattr(_sys, "print_exception"):
             _sys.print_exception(error)
 

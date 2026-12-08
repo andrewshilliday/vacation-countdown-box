@@ -119,7 +119,10 @@ The recovery AP is open and uses SSID `vacation-countdown-setup` at
 ## HTTP and MQTT boundary
 
 The device serves `/`, `/clock`, `/settings`, state/configuration APIs,
-artwork upload/catalog APIs and calibration APIs.
+artwork upload/catalog APIs, calibration APIs, `/api/diagnostics/log` and an
+unsigned local-network `/api/update` application package endpoint. Updates are
+validated against an allowlist of application paths, written atomically and
+require a reboot; signing is intentionally deferred for this prototype.
 
 MQTT is optional. It publishes authoritative state and availability, accepts
 validated vacation/settings/action commands, and cannot prevent normal local
