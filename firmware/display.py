@@ -157,7 +157,7 @@ def compose_display(state, vacation=None, countdown=None, settings=None):
         "date": _format_date(vacation["departure_date"]) if vacation.get("departure_date") else None,
         "time": _format_time(vacation.get("departure_time"), time_format),
         "transportation": _transport_content(transportation),
-        "setup_url": "http://" + hostname + ".local/settings",
+        "setup_url": "http://" + hostname + ".local/",
     }
     model = display_model(state, vacation, countdown)
     model["content"] = content
