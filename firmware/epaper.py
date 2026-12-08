@@ -144,7 +144,9 @@ class EinkRenderer:
         for offset in range(0, len(self._last_frame), row_bytes):
             raw.append(0)
             for value in self._last_frame[offset:offset + row_bytes]:
-                raw.append(value)
+                # Framebuffer 1-bits represent black; PNG grayscale 1-bits
+                # represent white, so invert polarity without reversing order.
+                raw.append(value ^ 0xFF)
         compressed = bytearray(b"\x78\x01")
         remaining = bytes(raw)
         while remaining:
