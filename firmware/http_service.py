@@ -307,9 +307,14 @@ class DeviceHttpService:
         except Exception as error:
             status, content_type, response = self._json(400, {"error": str(error)})
         reason = "OK" if status < 400 else "Bad Request"
-        client.send(b"HTTP/1.1 %d %s\r\nContent-Type: %s\r\nContent-Length: %d\r\nConnection: close\r\n\r\n" % (status, reason, content_type, len(response)))
-        client.send(response)
-        client.close()
+        try:
+            client.send(b"HTTP/1.1 %d %s\r\nContent-Type: %s\r\nContent-Length: %d\r\nConnection: close\r\n\r\n" % (status, reason, content_type, len(response)))
+            client.send(response)
+        except OSError:
+            # A browser closing a request is not an appliance fault.
+            pass
+        finally:
+            client.close()
 
     def poll(self, now_ms):
         try:
