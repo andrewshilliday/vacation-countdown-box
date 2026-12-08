@@ -12,8 +12,8 @@
     :root{color-scheme:dark;background:#171717;color:#eee;font-family:system-ui,sans-serif}
     body{margin:0;min-height:100vh;display:grid;place-items:center;padding:2rem;box-sizing:border-box}
     main{width:min(1120px,100%)}
-    .topbar{display:flex;justify-content:space-between;align-items:center;margin:0 0 1rem;color:#aaa;font-size:.85rem}
-    .topbar a{color:#ddd}
+    .topbar{display:flex;justify-content:space-between;align-items:center;margin:0 0 1rem;color:#aaa;font-size:.85rem;gap:1rem;flex-wrap:wrap}
+    .topbar .nav-links{display:flex;gap:.75rem;flex-wrap:wrap}.topbar a{color:#ddd}.topbar a[aria-current="page"]{font-weight:700}
     .case{background:linear-gradient(145deg,#4c4a45,#22211f 45%,#111);border:14px solid #292825;border-radius:22px;padding:22px;box-shadow:0 20px 55px #000b, inset 0 0 0 2px #67645c}
     .epaper{display:block;width:100%;height:auto;aspect-ratio:792/272;background:#fff}
     .drum-deck{margin:18px auto 0;max-width:690px;display:grid;grid-template-columns:repeat(3,1fr);gap:clamp(10px,3vw,28px);padding:14px 9%;background:#171614;border:4px solid #080808;border-radius:12px;box-shadow:0 5px 0 #514d42,inset 0 2px 10px #000}
@@ -23,7 +23,7 @@
 </head>
 <body>
   <main>
-    <div class="topbar"><span>Vacation Countdown · front-face simulator</span><span><a href="/clock?recovery=1">Wi-Fi recovery preview</a> · <a href="/">Configuration</a></span></div>
+    <nav class="topbar" aria-label="Primary navigation"><span>Vacation Countdown · front-face simulator</span><span class="nav-links"><a href="/">Configuration</a><a href="/clock" aria-current="page">Clock face</a><a href="/settings">Settings</a></span></nav>
     <section class="case" aria-label="Simulated countdown clock">
       <img class="epaper" id="epaper" src="/api/epaper.png" alt="E Ink display preview">
       <div class="drum-deck">
