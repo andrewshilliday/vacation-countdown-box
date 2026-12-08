@@ -52,6 +52,16 @@ class DeviceHttpService:
         except OSError:
             return self._json(404, {"error": "not found"})
 
+    @staticmethod
+    def _svg_text(value):
+        return str(value or "").replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+    def _display_svg(self):
+        content = self.application.display_snapshot().get("content", {})
+        lines = [(66, 30, 23, "NEXT DEPARTURE", "white"), (20, 105, 18, content.get("destination_label"), "black"), (20, 160, 52, content.get("destination"), "black"), (20, 220, 16, "DEPARTURE DATE", "black"), (275, 220, 16, "TIME", "black"), (570, 29, 16, content.get("status"), "white")]
+        body = "".join("<text x='%d' y='%d' font-size='%d' fill='%s'>%s</text>" % (x, y, size, color, self._svg_text(text)) for x, y, size, text, color in lines if text)
+        return ("<svg xmlns='http://www.w3.org/2000/svg' width='792' height='272' viewBox='0 0 792 272'><rect width='792' height='272' fill='white'/><rect width='792' height='44' fill='black'/><g font-family='sans-serif'>%s</g></svg>" % body).encode("utf-8")
+
     def _state(self):
         state = self.application.snapshot()
         state["motion"] = {
@@ -91,6 +101,12 @@ class DeviceHttpService:
         index = ("drum_0", "drum_1", "drum_2").index(drum)
         if action == "home":
             self.motion.queue_manual(index, "home")
+        elif action == "clear_numerals":
+            digits = tuple(str(value) for value in range(10))
+            self.motion.clear_calibration_positions(index, digits)
+            calibration = self.maintenance[drum]
+            calibration["character_positions"].update({digit: None for digit in digits})
+            self.maintenance_store.save_calibration(self.maintenance)
         elif action == "step":
             steps = payload.get("steps", 1)
             self.motion.queue_manual(index, "step", steps)
@@ -142,6 +158,8 @@ class DeviceHttpService:
                     status["error"] = str(error)
                 status["current"] = current
                 return self._json(200, status)
+            if path == "/api/epaper.svg":
+                return 200, "image/svg+xml", self._display_svg()
             if path == "/api/diagnostics/log":
                 try:
                     with open("/runtime.log", "rb") as handle:

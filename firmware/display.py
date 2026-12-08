@@ -142,7 +142,7 @@ def _format_time(value, time_format):
 
 def compose_display(state, vacation=None, countdown=None, settings=None):
     """Build deterministic content for the device renderer and browser preview."""
-    vacation = vacation or {}
+    vacation = {} if state in ("unplanned", "completed") else (vacation or {})
     settings = settings or {}
     time_format = settings.get("time_format", "24h")
     transportation = vacation.get("transportation") or {"mode": "none"}

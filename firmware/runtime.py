@@ -236,7 +236,7 @@ class FirmwareRuntime:
             self.application.set_now(current)
         startup_ip = None
         motion_state = getattr(self.motion, "operation_state", "idle") if self.motion is not None else "idle"
-        motion_busy = motion_state in ("homing", "moving", "maintenance")
+        motion_busy = motion_state == "homing"
         boot_window_active = self._boot_started_ms is not None and now_ms - self._boot_started_ms < self.BOOT_IP_DISPLAY_MS
         if boot_window_active or motion_busy:
             network_status = self.network.status() if self.network and hasattr(self.network, "status") else {}

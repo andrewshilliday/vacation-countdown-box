@@ -94,6 +94,12 @@ class MCP23017Motion:
         self.enabled = False
         self._release_all()
 
+    def clear_calibration_positions(self, drum, characters):
+        for character in characters:
+            self.calibration["drum_%d" % drum]["character_positions"][character] = None
+        self._manual_positions[drum] = None
+        self._manual_desired[drum] = None
+
     def queue_manual(self, drum, action, value=None):
         """Queue one nonblocking maintenance operation for a single drum."""
         if self._active or self._maintenance_active:
