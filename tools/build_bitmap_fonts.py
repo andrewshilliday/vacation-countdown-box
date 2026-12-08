@@ -64,7 +64,7 @@ def main():
     args = parser.parse_args()
     root = args.root
     specs = {
-        "barlow-bold": ("BarlowCondensed-Bold.ttf", (72, 68, 64, 60, 56, 53, 48, 43, 40, 36, 32, 28, 24, 23, 20, 17, 15, 14, 13, 12)),
+        "barlow-bold": ("BarlowCondensed-Bold.ttf", (72, 68, 64, 60, 56, 53, 48, 43, 40, 36, 32, 28, 26, 24, 23, 20, 17, 15, 14, 13, 12)),
         "barlow-regular": ("BarlowCondensed-Regular.ttf", (26, 23, 20, 17, 15, 14, 13, 12)),
         "plex-bold": ("IBMPlexMono-Bold.ttf", (26, 19, 18, 17, 16, 14, 13, 12, 11, 10)),
         "plex-regular": ("IBMPlexMono-Regular.ttf", (17, 16, 15, 14, 13, 12, 10)),
