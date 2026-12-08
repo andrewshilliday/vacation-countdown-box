@@ -16,6 +16,7 @@ LAYOUT_REGIONS = {
     "header": (0, 0, 792, 44),
     "destination": (20, 55, 531, 126),
     "artwork": (570, 54, 203, 128),
+    "trip_prompt_artwork": (535, 94, 203, 128),
     "divider": (20, 191, 753, 1),
     "date": (20, 201, 257, 58),
     "time": (275, 201, 169, 58),

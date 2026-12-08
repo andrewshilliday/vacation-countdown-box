@@ -15,6 +15,7 @@ concept mockups are not maintained separately.
 | Header | x=0–791, y=0–43 | Black bar, `NEXT DEPARTURE`, status |
 | Destination | x=20–550, y=55–180 | Destination label, destination and optional subtitle |
 | Artwork | x=570–772, y=54–181 | Built-in or uploaded 203 × 128 monochrome artwork |
+| Trip prompt artwork | x=535–737, y=94–221 | Static invitation artwork centered below the header and beside the invitation text |
 | Divider | x=20–772, y=191 | Horizontal rule |
 | Date | x=20–276, y=201–258 | `DEPARTURE DATE` and `DD MON YYYY` |
 | Time | x=291–459, y=201–258 | `TIME` and configured 12/24-hour value |

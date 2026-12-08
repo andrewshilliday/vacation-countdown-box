@@ -239,6 +239,11 @@ class EinkRenderer:
         return True
 
     def _render_trip_prompt(self, framebuffer, model, content):
+        # Center the static invitation artwork in the gap to the right of the
+        # headline and below the header, rather than using the scheduled-trip
+        # artwork slot in the upper-right corner.
+        artwork_x = 535
+        artwork_y = 94
         framebuffer.rect(0, 0, model["width"], 44, True)
         self._text(framebuffer, self.primary_font, content["branding"], 66, 30, False, 504, "branding")
         self._text(framebuffer, self.data_font, "TIME TO PLAN", 570, 29, False, 202, "status")
@@ -249,13 +254,13 @@ class EinkRenderer:
         artwork = content.get("artwork")
         artwork_data = self.artwork_store.load_for(artwork) if artwork and self.artwork_store else None
         if artwork_data:
-            framebuffer.artwork(artwork_data, 570, 54)
+            framebuffer.artwork(artwork_data, artwork_x, artwork_y)
         else:
-            framebuffer.rect(610, 105, 120, 78, True)
-            framebuffer.rect(635, 91, 70, 14, True)
-            framebuffer.rect(625, 119, 90, 6, False)
-            framebuffer.line(630, 183, 16, True)
-            framebuffer.line(710, 183, 16, True)
+            framebuffer.rect(artwork_x + 40, artwork_y + 51, 120, 78, True)
+            framebuffer.rect(artwork_x + 65, artwork_y + 37, 70, 14, True)
+            framebuffer.rect(artwork_x + 55, artwork_y + 65, 90, 6, False)
+            framebuffer.line(artwork_x + 60, artwork_y + 129, 16, True)
+            framebuffer.line(artwork_x + 140, artwork_y + 129, 16, True)
         self.panel.update(bytes(framebuffer.data))
         self._last_frame = bytes(framebuffer.data)
         self._last_model = visible_display_model(model)
