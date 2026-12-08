@@ -85,12 +85,7 @@ class MqttService:
                     self._next_connect_ms = now_ms + 30000
                     print("MQTT connect error: " + self.last_error)
                     return None
-                try:
-                    self._subscribe_and_publish()
-                except Exception as error:
-                    self.last_error = str(error)
-                    self._next_connect_ms = now_ms + 30000
-                    print("MQTT setup error: " + self.last_error)
+                self._connected = True
                 return None
             if now_ms < self._next_connect_ms:
                 return None
@@ -119,6 +114,7 @@ class MqttService:
     def _connect_worker(self, job):
         try:
             self.transport.connect()
+            self._subscribe_and_publish()
         except Exception as error:
             job["error"] = error
         job["done"] = True
