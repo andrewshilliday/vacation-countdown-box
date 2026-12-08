@@ -106,6 +106,7 @@ def test_manual_epoch_sets_rtc_and_makes_clock_valid():
 
     assert rtc.value[:3] == real_time.gmtime(1704067200)[:3]
     assert service.valid
+    assert service.last_sync_ms is None
 
 
 def test_time_service_forwards_poll_to_network_clock():

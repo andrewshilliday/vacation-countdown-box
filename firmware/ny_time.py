@@ -33,7 +33,10 @@ class NewYorkClock:
         parts = gmtime(device_epoch)
         self.rtc.datetime((parts[0], parts[1], parts[2], parts[6], parts[3], parts[4], parts[5], 0))
         self.valid = True
-        self.last_sync_ms = 0
+        # Manual time is immediately usable, but must not suppress the next
+        # automatic NTP synchronization attempt for the six-hour interval.
+        self.last_sync_ms = None
+        self.last_attempt_ms = None
         self.last_error = None
         return self.status()
 
