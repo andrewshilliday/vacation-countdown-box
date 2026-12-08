@@ -69,7 +69,6 @@ Example: depart June 18 at 16:30 local; at June 15 16:30 display 003, June 16 16
 | EPD-06 | Provide decorative automatic status text with an optional user override; not live flight status. |
 | EPD-07 | Provide an accurate browser preview of the final display palette and layout. |
 | EPD-08 | Refresh when visible content changes or on manual request; persist artwork and configuration. Automatic rendering and lifecycle updates shall not require an active browser, external art service or Home Assistant. |
-| EPD-10 | In the unplanned presentation, alternate the static artwork and a QR code for the local configuration URL at a bounded interval; defer either refresh while motion is active. |
 | EPD-09 | Provide an E Ink diagnostic test pattern. |
 
 See [display design](display-design.md) for visual specifications.

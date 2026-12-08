@@ -212,35 +212,6 @@ def test_runtime_only_shows_ip_during_initial_boot_window():
     assert "device_ip" not in display.models[-1]["content"]
 
 
-def test_unplanned_prompt_toggles_between_artwork_and_qr():
-    clock = lambda: {"date": "2027-06-17", "time": "16:29"}
-    display = FakeDisplay()
-    value = FirmwareRuntime(ApplicationController(clock(), None), TimeService(clock), display=display)
-
-    value.step(100)
-    assert display.models[-1]["content"]["trip_prompt_mode"] == "artwork"
-
-    value.step(value.TRIP_PROMPT_TOGGLE_MS + 100)
-    assert display.models[-1]["content"]["trip_prompt_mode"] == "qr"
-
-
-def test_unplanned_prompt_toggle_waits_until_motion_is_idle():
-    clock = lambda: {"date": "2027-06-17", "time": "16:29"}
-    display = FakeDisplay()
-    motion = FakeMotion()
-    value = FirmwareRuntime(ApplicationController(clock(), None), TimeService(clock), display=display, motion=motion)
-
-    value.step(100)
-    assert display.models[-1]["content"]["trip_prompt_mode"] == "artwork"
-    value.step(value.TRIP_PROMPT_TOGGLE_MS + 100)
-    assert len(display.models) == 1
-
-    motion.done = True
-    value.step(value.TRIP_PROMPT_TOGGLE_MS + 200)
-    value.step(value.TRIP_PROMPT_TOGGLE_MS + 300)
-    assert display.models[-1]["content"]["trip_prompt_mode"] == "qr"
-
-
 def test_runtime_renders_wifi_setup_instructions_when_recovery_ap_is_active():
     clock = lambda: {"date": "2027-06-17", "time": "16:29"}
     service = TimeService(clock, is_valid=lambda: False)

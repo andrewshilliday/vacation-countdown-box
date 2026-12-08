@@ -130,7 +130,6 @@ def test_recovery_qr_assets_are_scaled_for_panel_scanning():
     root = Path(__file__).parents[1]
     assert (root / "assets" / "recovery" / "wifi.pbm").read_bytes().splitlines()[1] == b"148 148"
     assert (root / "assets" / "recovery" / "url.pbm").read_bytes().splitlines()[1] == b"148 148"
-    assert (root / "assets" / "recovery" / "plan.pbm").read_bytes().splitlines()[1] == b"111 111"
 
 
 class FakeWifiAdapter:

@@ -252,12 +252,8 @@ class EinkRenderer:
         self._text(framebuffer, self.data_font, "PLAN YOUR NEXT TRIP AT", 24, 210, True, 450, "label")
         self._text(framebuffer, self.data_font, content["setup_url"], 24, 242, True, 500, "value")
         artwork = content.get("artwork")
-        qr_data = self._load_recovery("plan.pbm") if content.get("trip_prompt_mode") == "qr" else None
-        artwork_data = self.artwork_store.load_for(artwork) if artwork and self.artwork_store and not qr_data else None
-        if qr_data:
-            # The bundled version-3 QR is 111x111 and fits the 203x128 prompt region.
-            framebuffer.pbm(qr_data, artwork_x + 46, artwork_y + 8)
-        elif artwork_data:
+        artwork_data = self.artwork_store.load_for(artwork) if artwork and self.artwork_store else None
+        if artwork_data:
             framebuffer.artwork(artwork_data, artwork_x, artwork_y)
         else:
             framebuffer.rect(artwork_x + 40, artwork_y + 51, 120, 78, True)
