@@ -165,6 +165,8 @@ class MqttService:
         and to desktop tests.
         """
         try:
+            if isinstance(topic, bytes):
+                topic = topic.decode("utf-8")
             if isinstance(payload, bytes):
                 payload = payload.decode("utf-8")
             if topic == VACATION_COMMAND_TOPIC:

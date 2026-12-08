@@ -100,6 +100,15 @@ def test_action_topic_accepts_empty_button_payload():
     assert result["result"]["ok"]
 
 
+def test_action_topic_accepts_bytes_topic_from_umqtt():
+    transport = FakeTransport()
+    service = MqttService(ApplicationController(now()), transport)
+
+    result = service.handle_message((ACTION_COMMAND_PREFIX + "home_all").encode(), b"{}")
+
+    assert result["result"]["ok"]
+
+
 def test_coordinator_persists_mqtt_configuration_and_publishes_clock_changes(tmp_path):
     transport = FakeTransport()
     controller = ApplicationController(now())
