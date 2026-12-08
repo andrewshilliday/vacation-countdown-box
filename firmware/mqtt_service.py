@@ -39,6 +39,7 @@ class MqttService:
         self._connected = False
         self._next_connect_ms = 0
         self._connect_job = None
+        self._last_diagnostics = None
         self.restart_callback = None
         self._subscribed_to_changes = hasattr(self.application, "subscribe")
         if self._subscribed_to_changes:
@@ -63,6 +64,8 @@ class MqttService:
         self.publish_availability("online")
         self.publish_discovery()
         self.publish_state()
+        if self.diagnostics is not None:
+            self._last_diagnostics = self.diagnostics()
         self._connected = True
 
     def stop(self):
@@ -106,7 +109,13 @@ class MqttService:
         if hasattr(self.transport, "poll"):
             try:
                 self.last_error = None
-                return self.transport.poll(now_ms)
+                result = self.transport.poll(now_ms)
+                if self.diagnostics is not None:
+                    diagnostics = self.diagnostics()
+                    if diagnostics != self._last_diagnostics:
+                        self._last_diagnostics = diagnostics
+                        self.publish_state()
+                return result
             except Exception as error:
                 self.last_error = str(error)
                 print("MQTT poll error: " + self.last_error)
