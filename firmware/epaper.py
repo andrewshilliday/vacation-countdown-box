@@ -4,6 +4,12 @@ from firmware.artwork import pbm_pixels
 from firmware.display import DISPLAY_HEIGHT, DISPLAY_WIDTH, visible_display_model
 
 try:
+    import ubinascii as _binascii
+except ImportError:  # pragma: no cover
+    import binascii as _binascii
+import struct as _struct
+
+try:
     import framebuf as _framebuf
 except ImportError:  # pragma: no cover - MicroPython supplies this module
     _framebuf = None
@@ -131,6 +137,42 @@ class EinkRenderer:
                     reversed_value = (reversed_value << 1) | ((value >> bit) & 1)
                 output.append(reversed_value)
         return b"P4\n%d %d\n" % (DISPLAY_WIDTH, DISPLAY_HEIGHT) + bytes(output)
+
+    def png(self):
+        """Return the last rendered one-bit framebuffer as a PNG."""
+        if self._last_frame is None:
+            return None
+        row_bytes = (DISPLAY_WIDTH + 7) // 8
+        raw = bytearray()
+        for offset in range(0, len(self._last_frame), row_bytes):
+            raw.append(0)
+            for value in self._last_frame[offset:offset + row_bytes]:
+                reversed_value = 0
+                for bit in range(8):
+                    reversed_value = (reversed_value << 1) | ((value >> bit) & 1)
+                raw.append(reversed_value)
+        compressed = bytearray(b"\x78\x01")
+        remaining = bytes(raw)
+        while remaining:
+            block = remaining[:65535]
+            remaining = remaining[len(block):]
+            final = 1 if not remaining else 0
+            compressed.append(final)
+            compressed.extend(_struct.pack("<HH", len(block), 0xFFFF - len(block)))
+            compressed.extend(block)
+        adler_a = 1
+        adler_b = 0
+        for value in raw:
+            adler_a = (adler_a + value) % 65521
+            adler_b = (adler_b + adler_a) % 65521
+        compressed.extend(_struct.pack(">I", (adler_b << 16) | adler_a))
+
+        def chunk(kind, data):
+            checksum = _binascii.crc32(kind + data) & 0xFFFFFFFF
+            return _struct.pack(">I", len(data)) + kind + data + _struct.pack(">I", checksum)
+
+        header = _struct.pack(">IIBBBBB", DISPLAY_WIDTH, DISPLAY_HEIGHT, 1, 0, 0, 0, 0)
+        return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", bytes(compressed)) + chunk(b"IEND", b"")
 
     def _text(self, framebuffer, font, text, x, baseline, black=True, width=None, role=None):
         if text:

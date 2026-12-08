@@ -158,9 +158,15 @@ class DeviceHttpService:
                     status["error"] = str(error)
                 status["current"] = current
                 return self._json(200, status)
-            if path == "/api/epaper.svg":
+            route = path.split("?", 1)[0]
+            if route == "/api/epaper.svg":
                 return 200, "image/svg+xml", self._display_svg()
-            if path == "/api/epaper.pbm":
+            if route == "/api/epaper.png":
+                bitmap = self.display.png() if self.display is not None and hasattr(self.display, "png") else None
+                if bitmap is None:
+                    return self._json(404, {"error": "no rendered display frame"})
+                return 200, "image/png", bitmap
+            if route == "/api/epaper.pbm":
                 bitmap = self.display.pbm() if self.display is not None and hasattr(self.display, "pbm") else None
                 if bitmap is None:
                     return self._json(404, {"error": "no rendered display frame"})
