@@ -15,8 +15,9 @@ class ApplicationController:
         self.vacation = validate_vacation(vacation)
         self.settings = validate_settings(settings)
         self._target = None
-        self._motion_pending = True
-        self._home_pending = True
+        self._motion_pending = self.settings["home_on_startup"]
+        self._home_pending = self.settings["home_on_startup"]
+        self._home_established = False
         self._display_refresh_pending = False
         self._last_error = None
         self._recompute()
@@ -27,9 +28,13 @@ class ApplicationController:
         proposed_now = self.now if now is _UNSET else now
         result = evaluate(proposed_vacation, proposed_now)
         target = result["target"]
-        if self._target is None or target != self._target:
+        if self._target is None:
+            self._motion_pending = self.settings["home_on_startup"]
+            self._home_pending = self.settings["home_on_startup"]
+        elif target != self._target:
             self._motion_pending = True
-            if self._target is None or self.settings["home_before_update"]:
+            if not self._home_established or self.settings["home_before_update"]:
+                self._motion_pending = True
                 self._home_pending = True
         self.vacation = proposed_vacation
         self.now = proposed_now
@@ -77,6 +82,7 @@ class ApplicationController:
             "evaluation": self._evaluation,
             "motion_pending": self._motion_pending,
             "home_pending": self._home_pending,
+            "home_established": self._home_established,
             "display_refresh_pending": self._display_refresh_pending,
             "last_error": self._last_error,
         }
@@ -89,6 +95,7 @@ class ApplicationController:
         self._evaluation = state["evaluation"]
         self._motion_pending = state["motion_pending"]
         self._home_pending = state["home_pending"]
+        self._home_established = state["home_established"]
         self._display_refresh_pending = state["display_refresh_pending"]
         self._last_error = state["last_error"]
 
@@ -96,6 +103,7 @@ class ApplicationController:
         """Retry the latest desired target after a failed hardware request."""
         self._motion_pending = True
         self._home_pending = True
+        self._home_established = False
         return self.snapshot()
 
     def take_motion_request(self):
@@ -106,6 +114,7 @@ class ApplicationController:
         }
         self._motion_pending = False
         self._home_pending = False
+        self._home_established = request["home_all"]
         return request
 
     def apply_command(self, command):

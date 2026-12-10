@@ -100,6 +100,12 @@ It defaults to enabled. When disabled, automatic target changes move directly
 only while all drums have a known homed position; startup and explicit
 collective homing are not skipped.
 
+Each drum also persists its own steps-per-revolution, homing limit, step
+interval and direction. Settings can apply the same motor values to all drums
+as a convenience, while calibration remains per-drum. Startup homing can be
+disabled; the first later automatic move still homes if the physical position
+has not yet been established.
+
 The current hardware configuration uses 1:1 gearing, full-step drive and a
 2048-step starting value per Hall cycle. Each drum's measured value and
 character positions are persisted through Settings. Motion is bounded,

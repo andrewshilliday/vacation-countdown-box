@@ -36,6 +36,7 @@ def validate_calibration(value):
         offset = calibration.get("signed_offset_steps", 0)
         limit = calibration.get("homing_limit_steps", 8192)
         interval = calibration.get("step_interval_ms", 5)
+        reverse_direction = calibration.get("reverse_direction", False)
         idle_position = calibration.get("idle_position_steps")
         positions = calibration.get("character_positions") or {character: None for character in CHARACTER_IDS}
         if not isinstance(positions, dict) or set(positions) != set(CHARACTER_IDS):
@@ -61,6 +62,8 @@ def validate_calibration(value):
             raise StorageError(drum + " homing_limit_steps must be positive")
         if isinstance(interval, bool) or not isinstance(interval, int) or interval <= 0:
             raise StorageError(drum + " step_interval_ms must be positive")
+        if not isinstance(reverse_direction, bool):
+            raise StorageError(drum + " reverse_direction must be true or false")
         if idle_position is not None and (isinstance(idle_position, bool) or not isinstance(idle_position, int)):
             raise StorageError(drum + " idle_position_steps must be an integer or null")
         normalized[drum] = {
@@ -70,6 +73,7 @@ def validate_calibration(value):
             "steps_per_revolution": revolution,
             "homing_limit_steps": limit,
             "step_interval_ms": interval,
+            "reverse_direction": reverse_direction,
             "idle_position_steps": idle_position % revolution if idle_position is not None and revolution else idle_position,
             "character_positions": normalized_positions,
             "character_labels": normalized_labels,

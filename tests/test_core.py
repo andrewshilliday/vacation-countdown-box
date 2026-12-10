@@ -31,6 +31,7 @@ def test_airport_validation_does_not_require_str_isalnum():
 
 def test_default_calibration_uses_installed_character_order():
     assert tuple(default_calibration()["character_order"]) == DEFAULT_CHARACTER_ORDER
+    assert default_calibration()["reverse_direction"] is False
 
 
 def vacation(**overrides):
@@ -126,6 +127,7 @@ def test_settings_have_prototype_defaults():
         "hostname": "vacation-countdown",
         "time_format": "24h",
         "home_before_update": True,
+        "home_on_startup": True,
         "animation": {"style": "staggered", "stagger_ms": 200},
     }
     assert validate_settings({"time_format": "12h"})["time_format"] == "12h"
@@ -209,11 +211,13 @@ def test_calibration_accepts_arbitrary_character_order():
     calibration = default_calibration()
     calibration["character_order"] = calibration["character_order"][::-1]
     calibration["character_labels"]["pictograph"] = "smiley-face"
+    calibration["reverse_direction"] = True
 
     normalized = validate_calibration({"drum_0": calibration})
 
     assert normalized["drum_0"]["character_order"] == calibration["character_order"]
     assert normalized["drum_0"]["character_labels"]["pictograph"] == "smiley-face"
+    assert normalized["drum_0"]["reverse_direction"] is True
 
 
 def test_target_lookup_uses_configured_physical_order_when_positions_are_unset():
@@ -339,6 +343,19 @@ def test_home_before_update_setting_keeps_startup_home_but_allows_direct_updates
     controller.set_vacation(vacation(departure_date="2027-06-20"))
 
     assert controller.take_motion_request()["home_all"] is False
+
+
+def test_home_on_startup_can_leave_drums_stationary_until_first_update():
+    controller = ApplicationController(
+        now("2027-06-17", "16:29"),
+        vacation(),
+        settings={"home_on_startup": False},
+    )
+
+    assert not controller.snapshot()["motion_pending"]
+    controller.set_vacation(vacation(departure_date="2027-06-20"))
+
+    assert controller.take_motion_request()["home_all"] is True
 
 
 def test_explicit_home_action_overrides_direct_update_setting():

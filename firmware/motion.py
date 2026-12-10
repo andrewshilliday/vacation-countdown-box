@@ -22,6 +22,7 @@ def default_calibration():
         "steps_per_revolution": DEFAULT_STEPS_PER_REVOLUTION,
         "homing_limit_steps": DEFAULT_HOMING_LIMIT_STEPS,
         "step_interval_ms": DEFAULT_MOTOR_STEP_INTERVAL_MS,
+        "reverse_direction": False,
         "idle_position_steps": None,
         "character_positions": {character: None for character in CHARACTER_IDS},
         "character_labels": {character: character for character in CHARACTER_IDS},

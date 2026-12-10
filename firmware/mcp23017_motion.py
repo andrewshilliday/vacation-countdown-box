@@ -9,6 +9,7 @@ from firmware.motion import DEFAULT_MOTOR_STEP_INTERVAL_MS, target_steps
 
 
 FORWARD_FULL_STEP_SEQUENCE = (0x09, 0x0C, 0x06, 0x03)
+REVERSE_FULL_STEP_SEQUENCE = tuple(reversed(FORWARD_FULL_STEP_SEQUENCE))
 
 
 def _ticks_ms():
@@ -306,7 +307,8 @@ class MCP23017Motion:
         return not bool(self.expander.read_port("B") & (1 << channel["hall_bit"]))
 
     def _step(self, channel):
-        phase = FORWARD_FULL_STEP_SEQUENCE[channel["phase"]]
+        sequence = REVERSE_FULL_STEP_SEQUENCE if channel["calibration"].get("reverse_direction", False) else FORWARD_FULL_STEP_SEQUENCE
+        phase = sequence[channel["phase"]]
         value = phase << channel["start_bit"]
         self.expander.set_mask(channel["port"], 0x0F << channel["start_bit"], value)
         channel["phase"] = (channel["phase"] + 1) % len(FORWARD_FULL_STEP_SEQUENCE)

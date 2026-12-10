@@ -174,10 +174,14 @@ def validate_settings(value):
     home_before_update = value.get("home_before_update", True)
     if not isinstance(home_before_update, bool):
         raise ValidationError("home_before_update must be true or false")
+    home_on_startup = value.get("home_on_startup", True)
+    if not isinstance(home_on_startup, bool):
+        raise ValidationError("home_on_startup must be true or false")
     return {
         "timezone": timezone,
         "hostname": hostname,
         "time_format": time_format,
         "home_before_update": home_before_update,
+        "home_on_startup": home_on_startup,
         "animation": {"style": style, "stagger_ms": delay},
     }

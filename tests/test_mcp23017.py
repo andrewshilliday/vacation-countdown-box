@@ -41,6 +41,21 @@ def test_enabled_motion_uses_forward_sequence_on_all_channels():
     assert expander._output_shadow["B"] == 0x09
 
 
+def test_reverse_direction_uses_reverse_step_sequence():
+    i2c = FakeI2C()
+    expander = MCP23017(i2c)
+    calibration = {"drum_%d" % index: default_calibration() for index in range(3)}
+    for value in calibration.values():
+        value["reverse_direction"] = True
+    motion = MCP23017Motion(expander, calibration, enabled=True, clock=lambda: 0)
+
+    motion.start({"target": ("blank", "blank", "blank"), "animation": {"stagger_ms": 0}}, 0)
+    motion.poll(0)
+
+    assert expander._output_shadow["A"] == 0x33
+    assert expander._output_shadow["B"] == 0x03
+
+
 def test_direct_motion_skips_homing_when_all_drums_are_already_homed():
     i2c = FakeI2C()
     expander = MCP23017(i2c)

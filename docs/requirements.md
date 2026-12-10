@@ -53,9 +53,10 @@ Example: depart June 18 at 16:30 local; at June 15 16:30 display 003, June 16 16
 | MOT-07 | Support simultaneous, staggered and sequential animations; staggered is the default, with configurable delay. Persist animation settings. |
 | MOT-08 | Allow a manual collective mechanical refresh/homing that restores the current automatic target. |
 | MOT-09 | Bound reference search travel and stop/report a failure; de-energize motors when stationary or stopped on fault. |
-| MOT-10 | Support individual reference character, alignment offset, character order and steps-per-revolution settings; support motor speed tuning. |
+| MOT-10 | Support per-drum reference character, alignment offset, character order, steps-per-revolution, motor speed and direction settings, with an apply-to-all convenience action. |
 | MOT-11 | Mechanism control shall handle arbitrary installed character combinations, including blanks and special positions, without interpreting their visual artwork. |
 | MOT-12 | Provide a persisted setting to home before each automatic update or move directly when all drums have a known homed position. Startup homing and explicit collective homing always remain available. |
+| MOT-13 | Provide a persisted setting to skip automatic startup homing; when startup homing is skipped, the first later automatic move must home before moving from an unknown physical position. |
 
 ## 5. E Ink
 
@@ -82,7 +83,7 @@ See [display design](display-design.md) for visual specifications.
 | WEB-03 | Allow IP access and `http://vacation-countdown.local` where mDNS is supported by the network/platform. |
 | WEB-04 | No user accounts or application password protection. Local-network use only. |
 | WEB-05 | Provide live preview and a single validated Set Next Departure/save operation. Show current configuration, device status and basic hardware faults. |
-| WEB-06 | Provide Wi-Fi, time zone, MQTT and animation configuration, including automatic pre-update homing behavior; support clearing a vacation. |
+| WEB-06 | Provide Wi-Fi, time zone, MQTT, animation and per-drum motor configuration, including startup and automatic pre-update homing behavior; support clearing a vacation. |
 | WEB-07 | Allow configuration access when normal operation is unavailable; do not require a working MQTT broker. |
 | NET-01 | On first boot or failed Wi-Fi setup, expose a temporary Wi-Fi configuration access point; automatically reconnect/retry. |
 | NET-02 | With Wi-Fi and valid time, enter normal operation; otherwise enter setup/recovery. No battery-backed RTC, offline countdown estimation or missed-animation replay. |
