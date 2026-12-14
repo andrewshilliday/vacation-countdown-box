@@ -1,8 +1,10 @@
 # Software architecture
 
 This document describes the implemented prototype. The [requirements](requirements.md)
-define user-visible behavior; [hardware.md](hardware.md) defines the verified
-wiring and electrical interfaces.
+define user-visible behavior; [hardware.md](hardware.md) defines the documented
+wiring and electrical interfaces; and
+[commissioning-status.md](commissioning-status.md) records observed device
+evidence and unresolved physical checks.
 
 ## System structure
 

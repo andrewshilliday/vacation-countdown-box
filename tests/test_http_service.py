@@ -63,7 +63,10 @@ def test_state_api_includes_motion_operation_state():
     status, _, body = service()._handle("GET", "/api/state", {})
 
     assert status == 200
-    assert json.loads(body)["motion"]["operation_state"] == "idle"
+    state = json.loads(body)
+    assert state["motion"]["operation_state"] == "idle"
+    assert "runtime" in state
+    assert "memory" in state["runtime"]
 
 
 def test_display_action_requests_refresh():

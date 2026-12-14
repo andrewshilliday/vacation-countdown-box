@@ -13,6 +13,10 @@ simulator/maintenance.json
 simulator/wifi.json
 simulator/artwork.pbm
 
+# Local OTA signing material and generated update packages
+secrets/
+.tmp/*.json
+
 # Local editor and OS artifacts
 .idea/
 *.swp

@@ -15,6 +15,8 @@ except ImportError:  # pragma: no cover
 from firmware.artwork import BUILTIN_ARTWORKS, ArtworkError
 from firmware.motion import seed_character_positions
 from firmware.config import parse_manual_target
+from firmware.resource_budget import memory_snapshot
+from firmware.runtime_log import status as runtime_status
 from firmware.update_package import install_package
 
 
@@ -75,6 +77,8 @@ class DeviceHttpService:
         }
         if self.mqtt is not None and hasattr(self.mqtt, "status"):
             state["mqtt"] = self.mqtt.status()
+        state["runtime"] = runtime_status()
+        state["runtime"]["memory"] = memory_snapshot()
         return state
 
     def _maintenance_state(self):

@@ -1,4 +1,10 @@
-# Hardware specification and wiring
+# Hardware specification, wiring, and verification boundaries
+
+This document records the documented hardware and wiring reference. It does
+not claim that every physical connection, power condition, Hall channel,
+display timing, or calibration value has been commissioned. Current observed
+results and unresolved items are tracked in
+[`commissioning-status.md`](commissioning-status.md).
 
 ## Hardware inventory
 
@@ -37,7 +43,7 @@ with the left and right values representing the two columns:
 
 This is the physical header layout used by the project.
 
-## Confirmed ESP/MCP23017 wiring
+## Documented ESP/MCP23017 wiring
 
 The MCP23017 uses the following connections:
 
@@ -52,7 +58,10 @@ A0, A1 and A2 are currently pulled high, so the confirmed I²C address is
 `0x27`. The expander reset and interrupt pins are not used by the firmware and
 remain unconnected.
 
-The ESP32-S3, MicroPython runtime, I²C bus and expander response are verified.
+The connected prototype has reported a running MicroPython application and a
+working HTTP service. That observation is consistent with the ESP32-S3,
+MicroPython runtime, and I²C path being usable, but it is not a substitute for
+continuity, voltage, Hall-signal, or under-load verification.
 
 ## Complete wiring reference
 
@@ -190,8 +199,19 @@ integrated E Ink panel uses the board's internal connections.
 - [Expander listing used](https://www.amazon.com/dp/B0FBGCC822)
 - [Hall sensor listing used](https://www.amazon.com/dp/B0CHDSD62C)
 
-The project uses the CrowPanel's verified black-and-white landscape display
-path. Grayscale operation is not part of the current configuration.
+The project is configured for the CrowPanel's black-and-white landscape
+display path. Physical orientation, refresh timing, and busy behavior remain
+commissioning checks. Grayscale operation is not part of the current
+configuration.
+
+## Current evidence boundary
+
+The device has successfully returned a healthy application state after a
+manual reboot, including valid Wi-Fi/time, connected MQTT, idle available
+motion, and no current application fault. Historical serial logs include
+Hall-reference and display/runtime faults. Until the checks below are repeated
+under controlled conditions, do not describe the motor channels or panel as
+fully verified.
 
 ## Verification checklist
 
@@ -211,4 +231,5 @@ Before normal operation:
 
 The current build does not use grayscale E Ink, a battery-backed clock, or
 external display wiring. Mechanical character order and positions are stored
-per drum in Settings.
+per drum in Settings. Record the result of each physical check in
+[`commissioning-status.md`](commissioning-status.md).

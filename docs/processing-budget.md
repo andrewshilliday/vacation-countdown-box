@@ -19,6 +19,10 @@ are peak heap use and blocking I/O, not countdown arithmetic.
 - E Ink rendering occurs before starting a new automatic move and display
   changes are deferred while an active movement sequence is running.
 - Request bodies, JSON commands, artwork and diagnostic messages are bounded.
+- Persistent runtime diagnostics are capped at 8 KiB. Boot count is persisted
+  once per boot; log writes are throttled to reduce flash wear during repeated
+  faults. Heap values are exposed through the state diagnostics endpoint when
+  the platform provides `gc.mem_free()` and `gc.mem_alloc()`.
 
 ## Board measurements
 
@@ -28,10 +32,12 @@ refresh. Measure the panel driver's additional buffers and the largest
 rendered asset.
 
 If memory becomes tight, remove duplicate framebuffers, stream HTTP responses,
-reduce retained JSON and reduce bitmap-font sizes before optimizing CPU work.
+reduce retained JSON, reduce bitmap-font sizes, and avoid polling diagnostics
+more often than needed before optimizing CPU work.
 
 ## Conclusion
 
 No known memory limit blocks the prototype. Hardware testing must still verify
-panel-driver buffers, motor timing while networking is active, and the actual
-power/reset behavior; long HTTP responses remain a timing-sensitive area.
+panel-driver buffers, motor timing while networking is active, heap headroom
+after MQTT and E Ink initialization, and the actual power/reset behavior; long
+HTTP responses remain a timing-sensitive area.

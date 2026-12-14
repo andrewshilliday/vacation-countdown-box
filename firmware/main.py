@@ -19,7 +19,7 @@ from firmware.mqtt_config import MqttConfigStore
 from firmware.ny_time import NewYorkClock
 from firmware.http_service import DeviceHttpService
 from firmware.runtime import FirmwareRuntime
-from firmware.runtime_log import write as log
+from firmware.runtime_log import start_boot, write as log
 from firmware.storage import ConfigurationStore, MaintenanceStore, TimeStore
 from firmware.time_service import TimeService
 from firmware.wifi_adapter import MicroPythonWifiAdapter
@@ -139,6 +139,7 @@ def create_runtime():
 
 
 def main():
+    start_boot()
     log("boot: creating runtime")
     try:
         runtime = create_runtime()
